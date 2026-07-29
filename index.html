@@ -606,6 +606,7 @@ function renderCarNumberInputs(){
 }
 
 function formatSecondsToMinSec(sec){
+  if (!sec || isNaN(sec)) return '-';
   const m = Math.floor(sec/60);
   const s = (sec%60).toFixed(3);
   return m + ':' + s.padStart(6,'0');
@@ -768,7 +769,7 @@ function buildCarCard(v){
       '</div>' +
       '<div class="stat">' +
         '<div class="label">Meilleur tour</div>' +
-        '<div class="value best">' + (v.meilleurTour !== null ? formatSecondsToMinSec(v.meilleurTour) : '-') + '</div>' +
+        '<div class="value best">' + (v.meilleurTour ? formatSecondsToMinSec(v.meilleurTour) : '-') + '</div>' +
       '</div>' +
     '</div>' +
     '<div class="car-actions">' +
@@ -782,7 +783,7 @@ function buildCarCard(v){
     '</div>';
   return card;
 }
-
+  
 function buildHistoryRows(v){
   return [...v.historique].reverse().map(h=>
     '<tr><td>' + h.tour + '</td><td>' + formatSecondsToMinSec(h.tempsTour) + '</td><td>' + h.position + '</td>' +
@@ -804,7 +805,9 @@ function nouveauTour(id){
   v.tourActuel += 1;
   v.position = position;
   v.fuel = Math.max(0, v.fuel - RACE.consoMoyenne);
-  if(v.meilleurTour === null || tempsTour < v.meilleurTour){
+  
+  // Correction Firebase : on vérifie si meilleurTour n'existe pas ou si le nouveau est meilleur
+  if(!v.meilleurTour || tempsTour < v.meilleurTour){
     v.meilleurTour = tempsTour;
   }
   
