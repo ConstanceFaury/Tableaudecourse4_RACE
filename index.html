@@ -193,8 +193,13 @@
     border-left: 4px solid var(--warn);
   }
   .window-banner b{ color: var(--warn); }
+
+  /* Style bouton FCY actif */
+  .btn-fcy { background: var(--panel2); color: var(--text); border: 1px solid #444 !important; }
+  .btn-fcy.active { background: var(--warn) !important; color: #000 !important; animation: blink 1s infinite alternate; font-weight: 900; }
+
   #cars-container{
-    display:grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px;
+    display:grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 18px;
   }
   .car-card{ background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow:hidden; }
   
@@ -206,6 +211,8 @@
   .car-header .num{ font-size: 28px; font-weight: 900; color:#fff; font-style: italic; padding-right: 15px; }
   .car-header .pos{ font-size:14px; color:#fff; text-align:center; text-transform: uppercase; }
   .car-header .pos input{ width:50px; text-align:center; border-radius:6px; border:none; padding:4px; font-weight:800; background: rgba(255,255,255,0.9); color: #000; }
+  .car-header .last-lap{ font-size:14px; color:#fff; text-align:center; text-transform: uppercase; }
+  .car-header .last-lap span{ font-size:20px; font-weight:900; display:block; color: var(--warn); }
   .car-header .lap{ font-size:14px; color:#fff; text-align:right; text-transform: uppercase; }
   .car-header .lap span{ font-size:22px; font-weight:900; display:block; }
 
@@ -222,9 +229,12 @@
 
   @keyframes blink { from { opacity: 1; } to { opacity: 0.5; } }
 
-  .car-actions{ padding: 12px 14px; display:flex; gap: 8px; border-bottom: 1px solid var(--border); background: var(--panel); }
-  .car-actions button{ padding: 10px 12px; font-size:13px; flex: 1; }
+  .car-actions{ padding: 12px 14px; display:flex; gap: 8px; border-bottom: 1px solid var(--border); background: var(--panel); align-items: center; }
+  .car-actions button{ padding: 8px 10px; font-size:12px; flex: 1; }
   
+  .car-conso-edit { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+  .car-conso-input { width: 55px; padding: 4px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 5px; font-weight: bold; text-align: center; }
+
   .btn-lap{ background: var(--accent2); color:#000; box-shadow: 0 2px 5px rgba(255,255,255,0.1); }
   .btn-lap:hover{ background: #e0e0e0; }
   .btn-fuel{ background: var(--panel2); color: var(--text); border: 1px solid #444 !important; }
@@ -362,7 +372,7 @@
     <h2 style="margin-bottom: 20px; color: var(--accent); text-transform: uppercase;">Éditer la course</h2>
     
     <div class="field">
-      <label>Conso moyenne actuelle (L/tour)</label>
+      <label>Conso moyenne globale (L/tour)</label>
       <input type="number" id="edit-conso" step="0.01">
     </div>
     
@@ -383,7 +393,9 @@
   <div class="top-bar">
     <h1 id="race-title">Course <span>en cours</span></h1>
     <div class="meta" id="race-meta"></div>
-    <div style="display: flex; gap: 10px;">
+    <div style="display: flex; gap: 10px; align-items: center;">
+      <!-- BOUTON FCY -->
+      <button id="btn-toggle-fcy" class="btn-fcy" style="padding: 8px 14px; width: auto;" onclick="toggleFCY()">⚠️ Full Course Yellow (FCY)</button>
       <button class="btn-fuel" style="padding:8px 14px; width: auto; background: var(--panel2);" onclick="ouvrirEditCourse()">⚙️ Éditer config</button>
       <button class="btn-fuel" style="padding:8px 14px; width: auto; color: var(--danger); border-color: var(--danger) !important;" onclick="retourConfig()">⏹️ Arrêter</button>
     </div>
@@ -397,20 +409,18 @@
 // CONFIGURATION FIREBASE
 // ==========================================
 const firebaseConfig = {
-  apiKey: "AIzaSyBnVDJvJJ4ihn_1ZcZEUVyYsCDjU61ozck",
-  authDomain: "tableaudebord4-race.firebaseapp.com",
-  databaseURL: "https://tableaudebord4-race-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "tableaudebord4-race",
-  storageBucket: "tableaudebord4-race.firebasestorage.app",
-  messagingSenderId: "1079925035745",
-  appId: "1:1079925035745:web:da7fe0362caf0255dcdda0"
+  apiKey: "TON_API_KEY", // <-- RAPPEL : A REMPLACER PAR TES CLES
+  authDomain: "ton-projet.firebaseapp.com",
+  databaseURL: "https://ton-projet-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "ton-projet",
+  storageBucket: "ton-projet.appspot.com",
+  messagingSenderId: "123456789",
+  appId: "1:123456789:web:abcdef"
 };
 
-// Initialisation de Firebase
 firebase.initializeApp(firebaseConfig);
 const database = firebase.database();
 
-// Références de notre base de données
 const raceRef = database.ref('course_actuelle');
 const circuitsRef = database.ref('base_circuits');
 
@@ -431,17 +441,14 @@ const DEFAULT_CIRCUITS = {
 
 let CIRCUITS = JSON.parse(JSON.stringify(DEFAULT_CIRCUITS));
 
-// --- GESTION DE L'HORLOGE EN TEMPS RÉEL (COMPTE À REBOURS) ---
+// --- GESTION DE L'HORLOGE ---
 function updateLiveClocks() {
   const now = new Date();
-  
-  const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  document.getElementById('live-time').textContent = timeStr;
+  document.getElementById('live-time').textContent = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const elapsedEl = document.getElementById('live-elapsed');
   if (RACE && RACE.endTimeMs) {
     const diffMs = RACE.endTimeMs - now.getTime();
-    
     if (diffMs > 0) {
       const totalSec = Math.floor(diffMs / 1000);
       const h = Math.floor(totalSec / 3600);
@@ -458,9 +465,8 @@ function updateLiveClocks() {
 setInterval(updateLiveClocks, 1000);
 updateLiveClocks(); 
 
-// --- SYNCHRONISATION INITIALE ---
+// --- SYNCHRONISATION FIREBASE ---
 window.addEventListener('load', ()=>{
-  
   chargerSelectCircuits();
   document.getElementById('circuit-select').addEventListener('change', onCircuitChange);
   document.getElementById('mode-pluie').addEventListener('change', onCircuitChange);
@@ -479,13 +485,23 @@ window.addEventListener('load', ()=>{
   raceRef.on('value', (snapshot) => {
     if(snapshot.exists()) {
       RACE = snapshot.val();
-      
       RACE.voitures.forEach(v => {
         if(!v.historique) v.historique = [];
+        if(v.consoPerso === undefined) v.consoPerso = "";
       });
 
       document.getElementById('setup-page').classList.add('hidden');
       document.getElementById('race-page').classList.remove('hidden');
+      
+      const btnFcy = document.getElementById('btn-toggle-fcy');
+      if (RACE.isFCY) {
+        btnFcy.classList.add('active');
+        btnFcy.innerHTML = "⚠️ FCY ACTIF (-50% Conso)";
+      } else {
+        btnFcy.classList.remove('active');
+        btnFcy.innerHTML = "⚠️ Full Course Yellow (FCY)";
+      }
+
       renderRacePage();
     } else {
       RACE = null;
@@ -495,7 +511,14 @@ window.addEventListener('load', ()=>{
   });
 });
 
-// --- GESTION DES CIRCUITS ---
+// --- GESTION BOUTON FCY ---
+function toggleFCY() {
+  if (!RACE) return;
+  RACE.isFCY = !RACE.isFCY;
+  raceRef.set(RACE);
+}
+
+// --- CIRCUITS & SETUP ---
 function chargerSelectCircuits() {
   const select = document.getElementById('circuit-select');
   const currentVal = select.value;
@@ -513,22 +536,18 @@ function chargerSelectCircuits() {
 function ouvrirGestionCircuits() {
   const modalSelect = document.getElementById('modal-select-circuit');
   modalSelect.innerHTML = '<option value="NEW">-- Ajouter un nouveau circuit --</option>';
-  
   Object.keys(CIRCUITS).forEach(key => {
     const opt = document.createElement('option');
     opt.value = key;
     opt.textContent = CIRCUITS[key].name;
     modalSelect.appendChild(opt);
   });
-  
   modalSelect.value = document.getElementById('circuit-select').value;
   chargerCircuitDansModal();
   document.getElementById('circuit-modal').classList.remove('hidden');
 }
 
-function fermerModalCircuit() {
-  document.getElementById('circuit-modal').classList.add('hidden');
-}
+function fermerModalCircuit() { document.getElementById('circuit-modal').classList.add('hidden'); }
 
 function chargerCircuitDansModal() {
   const key = document.getElementById('modal-select-circuit').value;
@@ -551,13 +570,11 @@ function chargerCircuitDansModal() {
 function sauvegarderCircuitModal() {
   const name = document.getElementById('modal-c-name').value.trim();
   if(!name) return alert("Le nom du circuit est obligatoire.");
-  
   let key = document.getElementById('modal-select-circuit').value;
   if (key === "NEW") {
     key = name.replace(/[^a-zA-Z0-9]/g, '');
     if(!key) key = "Circuit" + Date.now();
   }
-  
   CIRCUITS[key] = {
     name: name,
     mode: document.getElementById('modal-c-mode').value,
@@ -565,7 +582,6 @@ function sauvegarderCircuitModal() {
     refPluie: parseFloat(document.getElementById('modal-c-pluie').value) || 0,
     defaultConso: parseFloat(document.getElementById('modal-c-conso').value) || 0
   };
-  
   circuitsRef.set(CIRCUITS); 
   document.getElementById('circuit-select').value = key;
   fermerModalCircuit();
@@ -575,42 +591,28 @@ function ajouterFenetre(debut = '', fin = '') {
   const container = document.getElementById('windows-container');
   const div = document.createElement('div');
   div.className = 'window-row';
-  div.innerHTML = `
-    <input type="time" class="win-start" value="${debut}">
-    <input type="time" class="win-end" value="${fin}">
-    <button type="button" class="btn-remove" onclick="this.parentElement.remove()" title="Supprimer">X</button>
-  `;
+  div.innerHTML = `<input type="time" class="win-start" value="${debut}"><input type="time" class="win-end" value="${fin}"><button type="button" class="btn-remove" onclick="this.parentElement.remove()" title="Supprimer">X</button>`;
   container.appendChild(div);
 }
 
 function onCircuitChange(){
   const select = document.getElementById('circuit-select');
   if(!select || !select.value) return; 
-  
   const key = select.value;
   const c = CIRCUITS[key];
   if(!c) return;
 
   const pluie = document.getElementById('mode-pluie').checked;
   const refTemps = pluie ? c.refPluie : c.refSec;
-
   document.getElementById('conso-moyenne').value = c.defaultConso;
 
-  const badge = c.mode === "WINDOW_LIMIT"
-    ? '<span class="badge-mode badge-window">Fenêtre d\'arrêt</span>'
-    : '<span class="badge-mode badge-time">Course à durée fixe</span>';
-
-  document.getElementById('circuit-info').innerHTML =
-    'Temps de référence : ' + formatSecondsToMinSec(refTemps) + (pluie ? ' (pluie)' : ' (sec)') +
-    ' - Réservoir : ' + RESERVOIR_FIXE + ' L ' + badge;
+  const badge = c.mode === "WINDOW_LIMIT" ? '<span class="badge-mode badge-window">Fenêtre d\'arrêt</span>' : '<span class="badge-mode badge-time">Course à durée fixe</span>';
+  document.getElementById('circuit-info').innerHTML = 'Temps de référence : ' + formatSecondsToMinSec(refTemps) + (pluie ? ' (pluie)' : ' (sec)') + ' - Réservoir : ' + RESERVOIR_FIXE + ' L ' + badge;
 
   const windowFields = document.getElementById('window-fields');
   windowFields.classList.toggle('hidden', c.mode !== "WINDOW_LIMIT");
-  
   const container = document.getElementById('windows-container');
-  if(c.mode === "WINDOW_LIMIT" && container && container.children.length === 0) {
-    ajouterFenetre();
-  }
+  if(c.mode === "WINDOW_LIMIT" && container && container.children.length === 0) ajouterFenetre();
 }
 
 function renderCarNumberInputs(){
@@ -634,8 +636,6 @@ function formatSecondsToMinSec(sec){
   return m + ':' + s.padStart(6,'0');
 }
 
-// --- DÉMARRAGE ET ÉDITION EN COURS DE COURSE ---
-
 function demarrerCourse(){
   const key = document.getElementById('circuit-select').value;
   const circuit = CIRCUITS[key];
@@ -645,10 +645,7 @@ function demarrerCourse(){
   const numeros = [...document.querySelectorAll('#cars-numbers input')].map(i=>parseInt(i.value)||0);
 
   const heureFinCourse = document.getElementById('heure-fin-course').value;
-  if(!heureFinCourse) {
-      alert("Veuillez renseigner la Date et Heure de fin de course pour lancer le décompte.");
-      return;
-  }
+  if(!heureFinCourse) { alert("Veuillez renseigner la Date et Heure de fin de course."); return; }
   const endTimeMs = new Date(heureFinCourse).getTime();
 
   let fenetres = [];
@@ -673,6 +670,7 @@ function demarrerCourse(){
     heureFinCourse: heureFinCourse,
     endTimeMs: endTimeMs,
     startTime: Date.now(),
+    isFCY: false,
     voitures: numeros.map((num, idx)=>({
       id: idx,
       numero: num,
@@ -680,6 +678,7 @@ function demarrerCourse(){
       tourActuel: 0,
       fuel: RESERVOIR_FIXE,
       meilleurTour: null,
+      consoPerso: "",
       historique: []
     }))
   };
@@ -688,64 +687,46 @@ function demarrerCourse(){
 }
 
 function retourConfig(){
-  if(confirm("🚨 ATTENTION : Arrêter la course effacera TOUT l'historique sur TOUS les écrans. Confirmer ?")){
-    raceRef.remove(); 
-  }
+  if(confirm("🚨 ATTENTION : Arrêter la course effacera TOUT l'historique. Confirmer ?")){ raceRef.remove(); }
 }
 
-// --- NOUVELLES FONCTIONS : ÉDITER CONFIGURATION PENDANT LA COURSE ---
 function ouvrirEditCourse() {
   if (!RACE) return;
   document.getElementById('edit-conso').value = RACE.consoMoyenne;
-  
   const winFields = document.getElementById('edit-window-fields');
   const container = document.getElementById('edit-windows-container');
   container.innerHTML = '';
-  
   if (RACE.mode === "WINDOW_LIMIT") {
     winFields.classList.remove('hidden');
-    if (RACE.fenetres) {
-      RACE.fenetres.forEach(f => ajouterFenetreEdit(f.debut, f.fin));
-    }
+    if (RACE.fenetres) RACE.fenetres.forEach(f => ajouterFenetreEdit(f.debut, f.fin));
   } else {
     winFields.classList.add('hidden');
   }
-
   document.getElementById('edit-race-modal').classList.remove('hidden');
 }
 
-function fermerEditCourse() {
-  document.getElementById('edit-race-modal').classList.add('hidden');
-}
+function fermerEditCourse() { document.getElementById('edit-race-modal').classList.add('hidden'); }
 
 function ajouterFenetreEdit(debut = '', fin = '') {
   const container = document.getElementById('edit-windows-container');
   const div = document.createElement('div');
   div.className = 'window-row';
-  div.innerHTML = `
-    <input type="time" class="win-start" value="${debut}">
-    <input type="time" class="win-end" value="${fin}">
-    <button type="button" class="btn-remove" onclick="this.parentElement.remove()" title="Supprimer">X</button>
-  `;
+  div.innerHTML = `<input type="time" class="win-start" value="${debut}"><input type="time" class="win-end" value="${fin}"><button type="button" class="btn-remove" onclick="this.parentElement.remove()" title="Supprimer">X</button>`;
   container.appendChild(div);
 }
 
 function sauvegarderEditCourse() {
   if (!RACE) return;
-  
   RACE.consoMoyenne = parseFloat(document.getElementById('edit-conso').value) || RACE.consoMoyenne;
-
   if (RACE.mode === "WINDOW_LIMIT") {
     let fenetres = [];
-    const rows = document.querySelectorAll('#edit-windows-container .window-row');
-    rows.forEach(row => {
+    document.querySelectorAll('#edit-windows-container .window-row').forEach(row => {
       const d = row.querySelector('.win-start').value;
       const f = row.querySelector('.win-end').value;
       if (d && f) fenetres.push({ debut: d, fin: f });
     });
     RACE.fenetres = fenetres;
   }
-
   raceRef.set(RACE); 
   fermerEditCourse();
 }
@@ -759,75 +740,42 @@ function parseTimeStr(timeStr) {
 
 function updateWindowBanner() {
   const banner = document.getElementById('window-banner');
-  if (RACE.mode !== "WINDOW_LIMIT" || !RACE.fenetres || RACE.fenetres.length === 0) {
-    return;
-  }
+  if (RACE.mode !== "WINDOW_LIMIT" || !RACE.fenetres || RACE.fenetres.length === 0) return;
 
   const now = new Date();
-  let fenetreActive = null;
-  let prochaineFenetre = null;
-  let minDiff = Infinity;
+  let fenetreActive = null, prochaineFenetre = null, minDiff = Infinity;
 
   for (let f of RACE.fenetres) {
-    let debutDate = parseTimeStr(f.debut);
-    let finDate = parseTimeStr(f.fin);
+    let debutDate = parseTimeStr(f.debut), finDate = parseTimeStr(f.fin);
+    if (finDate < debutDate) finDate.setDate(finDate.getDate() + 1);
+    if (debutDate < now && (now - debutDate) > 12 * 3600 * 1000) { debutDate.setDate(debutDate.getDate() + 1); finDate.setDate(finDate.getDate() + 1); }
 
-    if (finDate < debutDate) {
-      finDate.setDate(finDate.getDate() + 1);
-    }
-    
-    if (debutDate < now && (now - debutDate) > 12 * 3600 * 1000) {
-        debutDate.setDate(debutDate.getDate() + 1);
-        finDate.setDate(finDate.getDate() + 1);
-    }
-
-    if (now >= debutDate && now <= finDate) {
-      fenetreActive = f;
-      break; 
-    } else if (now < debutDate) {
+    if (now >= debutDate && now <= finDate) { fenetreActive = f; break; } 
+    else if (now < debutDate) {
       const diffMs = debutDate - now;
-      if (diffMs < minDiff) {
-        minDiff = diffMs;
-        prochaineFenetre = { ...f, diffMin: Math.floor(diffMs / 60000) };
-      }
+      if (diffMs < minDiff) { minDiff = diffMs; prochaineFenetre = { ...f, diffMin: Math.floor(diffMs / 60000) }; }
     }
   }
 
   banner.classList.remove('hidden');
-
-  if (fenetreActive) {
-    banner.innerHTML = `<span style="color: var(--accent2); font-weight: bold;">🔴 FENÊTRE OUVERTE</span> &nbsp;|&nbsp; Fermeture à <b>${fenetreActive.fin}</b>`;
-  } else if (prochaineFenetre) {
-    const h = Math.floor(prochaineFenetre.diffMin / 60);
-    const m = prochaineFenetre.diffMin % 60;
-    const tempsRestant = h > 0 ? `${h}h ${m}min` : `${m}min`;
-    banner.innerHTML = `<span>🟡 Prochaine fenêtre dans <b>${tempsRestant}</b></span> &nbsp;|&nbsp; Ouverture à <b>${prochaineFenetre.debut}</b>`;
-  } else {
-    banner.innerHTML = `<span style="color: var(--muted);">⚪ Toutes les fenêtres programmées sont passées</span>`;
-  }
+  if (fenetreActive) banner.innerHTML = `<span style="color: var(--accent2); font-weight: bold;">🔴 FENÊTRE OUVERTE</span> &nbsp;|&nbsp; Fermeture à <b>${fenetreActive.fin}</b>`;
+  else if (prochaineFenetre) {
+    const h = Math.floor(prochaineFenetre.diffMin / 60), m = prochaineFenetre.diffMin % 60;
+    banner.innerHTML = `<span>🟡 Prochaine fenêtre dans <b>${h > 0 ? h + 'h ' + m + 'min' : m + 'min'}</b></span> &nbsp;|&nbsp; Ouverture à <b>${prochaineFenetre.debut}</b>`;
+  } else banner.innerHTML = `<span style="color: var(--muted);">⚪ Toutes les fenêtres programmées sont passées</span>`;
 }
 
 function renderRacePage(){
   if(!RACE) return;
-  document.getElementById('race-title').innerHTML = RACE.circuitNom + (RACE.pluie ? ' <span>(Pluie)</span>' : '');
-  document.getElementById('race-meta').textContent =
-    'Conso moyenne : ' + RACE.consoMoyenne + ' L/tour - Temps de référence : ' + formatSecondsToMinSec(RACE.tempsTourMoyen) + ' - Réservoir : ' + RACE.reservoir + ' L';
+  document.getElementById('race-title').innerHTML = RACE.circuitNom + (RACE.pluie ? ' <span>(Pluie)</span>' : '') + (RACE.isFCY ? ' <span style="color:var(--warn);">(FCY ACTIF)</span>' : '');
+  document.getElementById('race-meta').textContent = 'Conso moyenne : ' + RACE.consoMoyenne + ' L/tour' + (RACE.isFCY ? ' (-50% FCY)' : '') + ' - Temps de référence : ' + formatSecondsToMinSec(RACE.tempsTourMoyen) + ' - Réservoir : ' + RACE.reservoir + ' L';
 
   const banner = document.getElementById('window-banner');
-  if(RACE.mode === "WINDOW_LIMIT"){
-    updateWindowBanner();
-  } else if(RACE.mode === "TIME_LIMIT"){
-    if(RACE.endTimeMs) {
-      const endD = new Date(RACE.endTimeMs);
-      const timeFormatted = endD.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
-      banner.innerHTML = "Fin de course prévue : <b style='color: var(--text);'>" + timeFormatted + '</b>';
-      banner.classList.remove('hidden');
-    } else {
-      banner.classList.add('hidden');
-    }
-  } else {
-    banner.classList.add('hidden');
-  }
+  if(RACE.mode === "WINDOW_LIMIT") updateWindowBanner();
+  else if(RACE.mode === "TIME_LIMIT" && RACE.endTimeMs) {
+    banner.innerHTML = "Fin de course prévue : <b style='color: var(--text);'>" + new Date(RACE.endTimeMs).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) + '</b>';
+    banner.classList.remove('hidden');
+  } else banner.classList.add('hidden');
 
   const container = document.getElementById('cars-container');
   container.innerHTML = '';
@@ -839,13 +787,26 @@ function buildCarCard(v){
   card.className = 'car-card';
   card.id = 'car-' + v.id;
 
-  const fuelLow = v.fuel <= RACE.consoMoyenne * 2;
-  const arret = estimerHeureArret(v);
+  let consoActive = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
+  if (RACE.isFCY) consoActive *= 0.5;
+
+  const fuelLow = v.fuel <= consoActive * 2;
+  const arret = estimerHeureArret(v, consoActive);
+
+  // Récupération du dernier temps du tour depuis l'historique s'il existe
+  let lastLapTime = '-';
+  if (v.historique && v.historique.length > 0) {
+    const dernierH = v.historique[v.historique.length - 1];
+    if (dernierH && dernierH.tempsTour) {
+      lastLapTime = formatSecondsToMinSec(dernierH.tempsTour);
+    }
+  }
 
   card.innerHTML =
     '<div class="car-header">' +
       '<div class="num">#' + v.numero + '</div>' +
       '<div class="pos">Position<br><input type="number" value="' + v.position + '" min="1" onchange="updatePosition(' + v.id + ', this.value)"></div>' +
+      '<div class="last-lap">Last Lap<br><span>' + lastLapTime + '</span></div>' +
       '<div class="lap">Tour<br><span>' + v.tourActuel + '</span></div>' +
     '</div>' +
     '<div class="car-stats">' +
@@ -864,8 +825,11 @@ function buildCarCard(v){
       '</div>' +
     '</div>' +
     '<div class="car-actions">' +
-      '<button class="btn-lap" onclick="nouveauTour(' + v.id + ')">+ Nouveau tour</button>' +
-      '<button class="btn-fuel" onclick="modifierFuelManuel(' + v.id + ')">Ajuster Fuel</button>' +
+      '<button class="btn-lap" onclick="nouveauTour(' + v.id + ')">+ Tour</button>' +
+      '<button class="btn-fuel" onclick="modifierFuelManuel(' + v.id + ')">Fuel</button>' +
+      '<div class="car-conso-edit" title="Conso spécifique à cette voiture (L/tour)">' +
+        'Conso: <input type="number" class="car-conso-input" step="0.01" placeholder="Auto" value="' + (v.consoPerso !== undefined ? v.consoPerso : '') + '" onchange="updateConsoPerso(' + v.id + ', this.value)"> L' +
+      '</div>' +
     '</div>' +
     '<div class="table-wrap">' +
       '<table><thead><tr><th>Tour</th><th>Temps</th><th>Position</th><th>Fuel (L)</th></tr></thead>' +
@@ -882,6 +846,14 @@ function buildHistoryRows(v){
   ).join('');
 }
 
+function updateConsoPerso(id, val) {
+  const v = RACE.voitures.find(x=>x.id===id);
+  if (v) {
+    v.consoPerso = val;
+    raceRef.set(RACE);
+  }
+}
+
 function nouveauTour(id){
   const v = RACE.voitures.find(x=>x.id===id);
   const tempsStr = prompt('Temps au tour n°' + (v.tourActuel+1) + ' pour la voiture #' + v.numero + ' (format mm:ss.mmm ou secondes) :', formatSecondsToMinSec(RACE.tempsTourMoyen));
@@ -893,13 +865,14 @@ function nouveauTour(id){
   if(posStr===null) return;
   const position = parseInt(posStr) || v.position;
 
+  let consoTour = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
+  if (RACE.isFCY) consoTour *= 0.5;
+
   v.tourActuel += 1;
   v.position = position;
-  v.fuel = Math.max(0, v.fuel - RACE.consoMoyenne);
+  v.fuel = Math.max(0, v.fuel - consoTour);
   
-  if(!v.meilleurTour || tempsTour < v.meilleurTour){
-    v.meilleurTour = tempsTour;
-  }
+  if(!v.meilleurTour || tempsTour < v.meilleurTour) v.meilleurTour = tempsTour;
   
   if(!v.historique) v.historique = [];
   v.historique.push({ tour: v.tourActuel, tempsTour: tempsTour, position: position, fuel: v.fuel });
@@ -930,14 +903,14 @@ function updateHistoryFuel(id, tour, val){
   const fuel = parseFloat(val);
   if(entry && !isNaN(fuel)){
     entry.fuel = fuel;
-    if(tour === v.tourActuel){ v.fuel = fuel; }
+    if(tour === v.tourActuel) v.fuel = fuel;
     raceRef.set(RACE);
   }
 }
 
-function estimerHeureArret(v){
-  if(RACE.consoMoyenne<=0) return { heure: '-', classe: '', info: '' };
-  const toursRestants = v.fuel / RACE.consoMoyenne;
+function estimerHeureArret(v, consoEffectif){
+  if(consoEffectif <= 0) return { heure: '-', classe: '', info: '' };
+  const toursRestants = v.fuel / consoEffectif;
   const secondesRestantes = Math.max(0, toursRestants) * RACE.tempsTourMoyen;
   const dateArret = new Date(Date.now() + secondesRestantes*1000);
   const heureStr = toursRestants <= 0 ? 'Maintenant' : dateArret.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
@@ -945,23 +918,15 @@ function estimerHeureArret(v){
   if(RACE.mode === "WINDOW_LIMIT" && RACE.fenetres && RACE.fenetres.length > 0){
     let dansFenetre = false;
     for(let f of RACE.fenetres) {
-       if(estDansPlageHoraire(dateArret, f.debut, f.fin)) {
-           dansFenetre = true;
-           break;
-       }
+       if(estDansPlageHoraire(dateArret, f.debut, f.fin)) { dansFenetre = true; break; }
     }
-    return { 
-        heure: heureStr, 
-        classe: dansFenetre ? 'in-window' : 'out-window', 
-        info: dansFenetre ? 'Dans une fenêtre' : 'Hors fenêtre !' 
-    };
+    return { heure: heureStr, classe: dansFenetre ? 'in-window' : 'out-window', info: dansFenetre ? 'Dans une fenêtre' : 'Hors fenêtre !' };
   }
   return { heure: heureStr, classe: '', info: '' };
 }
 
 function estDansPlageHoraire(date, debutStr, finStr){
-  const dp = debutStr.split(':').map(Number);
-  const fp = finStr.split(':').map(Number);
+  const dp = debutStr.split(':').map(Number), fp = finStr.split(':').map(Number);
   const debut = new Date(date); debut.setHours(dp[0], dp[1], 0, 0);
   const fin = new Date(date); fin.setHours(fp[0], fp[1], 0, 0);
   if(fin < debut) fin.setDate(fin.getDate()+1);
