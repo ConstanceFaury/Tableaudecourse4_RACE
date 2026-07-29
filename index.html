@@ -170,7 +170,7 @@
   .btn-remove:hover { background: var(--danger); }
   
   /* Modal Styles */
-  #circuit-modal {
+  .modal-overlay {
     position: fixed; top:0; left:0; width:100%; height:100%;
     background: rgba(0,0,0,0.85); display:flex; justify-content:center; align-items:center; z-index: 100;
   }
@@ -295,9 +295,9 @@
     <button type="button" class="btn-fuel" onclick="ajouterFenetre()" style="margin-top: 10px; width: auto;">+ Ajouter une fenêtre</button>
   </div>
 
-  <div id="timelimit-fields" class="field hidden">
-    <label>Heure de fin de course</label>
-    <input type="time" id="heure-fin-course">
+  <div id="timelimit-fields" class="field">
+    <label>Fin de course prévue (Date et Heure)</label>
+    <input type="datetime-local" id="heure-fin-course">
   </div>
 
   <div class="field">
@@ -309,7 +309,7 @@
 </div>
 
 <!-- Modal Gestion Circuits -->
-<div id="circuit-modal" class="hidden">
+<div id="circuit-modal" class="modal-overlay hidden">
   <div class="modal-content">
     <h2 style="margin-bottom: 20px; color: var(--accent); text-transform: uppercase;">Base de données</h2>
     
@@ -356,11 +356,37 @@
   </div>
 </div>
 
+<!-- Modal Édition Config pendant la course -->
+<div id="edit-race-modal" class="modal-overlay hidden">
+  <div class="modal-content">
+    <h2 style="margin-bottom: 20px; color: var(--accent); text-transform: uppercase;">Éditer la course</h2>
+    
+    <div class="field">
+      <label>Conso moyenne actuelle (L/tour)</label>
+      <input type="number" id="edit-conso" step="0.01">
+    </div>
+    
+    <div class="field" id="edit-window-fields">
+      <label>Modifier les fenêtres d'arrêt</label>
+      <div id="edit-windows-container"></div>
+      <button type="button" class="btn-fuel" onclick="ajouterFenetreEdit()" style="margin-top: 10px; width: auto;">+ Ajouter une fenêtre</button>
+    </div>
+
+    <div style="display:flex; gap:10px; margin-top: 30px;">
+      <button class="btn-main" style="margin-top:0;" onclick="sauvegarderEditCourse()">Enregistrer</button>
+      <button class="btn-fuel" style="width:100%; padding:14px;" onclick="fermerEditCourse()">Annuler</button>
+    </div>
+  </div>
+</div>
+
 <div id="race-page" class="hidden">
   <div class="top-bar">
     <h1 id="race-title">Course <span>en cours</span></h1>
     <div class="meta" id="race-meta"></div>
-    <button class="btn-fuel" style="padding:8px 14px; width: auto;" onclick="retourConfig()">Arrêter la course</button>
+    <div style="display: flex; gap: 10px;">
+      <button class="btn-fuel" style="padding:8px 14px; width: auto; background: var(--panel2);" onclick="ouvrirEditCourse()">⚙️ Éditer config</button>
+      <button class="btn-fuel" style="padding:8px 14px; width: auto; color: var(--danger); border-color: var(--danger) !important;" onclick="retourConfig()">⏹️ Arrêter</button>
+    </div>
   </div>
   <div class="window-banner" id="window-banner"></div>
   <div id="cars-container"></div>
@@ -371,9 +397,9 @@
 // CONFIGURATION FIREBASE
 // ==========================================
 const firebaseConfig = {
-  apiKey: "AIzaSyBnVDJvJJ4ihn_1ZcZEUVyYscDjU6lozck",
+  apiKey: "AIzaSyBnVDJvJJ4ihn_1ZcZEUVyYsCDjU61ozck",
   authDomain: "tableaudebord4-race.firebaseapp.com",
-  databaseURL: "https://tableaudebord4-race-default-rtdb.europe-west1.firebasedatabase.app", // <-- AJOUTE CETTE LIGNE ICI
+  databaseURL: "https://tableaudebord4-race-default-rtdb.europe-west1.firebasedatabase.app",
   projectId: "tableaudebord4-race",
   storageBucket: "tableaudebord4-race.firebasestorage.app",
   messagingSenderId: "1079925035745",
@@ -393,7 +419,6 @@ const circuitsRef = database.ref('base_circuits');
 const RESERVOIR_FIXE = 42;
 let RACE = null;
 
-// On pré-charge la base par défaut immédiatement pour ne pas bloquer l'interface !
 const DEFAULT_CIRCUITS = {
   "Castellet":   { name: "Castellet (8h)",           mode: "WINDOW_LIMIT", refSec: 152.0, refPluie: 169.0, defaultConso: 1.38 },
   "Dijon":       { name: "Dijon-Prenois",            mode: "WINDOW_LIMIT", refSec: 100.0, refPluie: 111.0, defaultConso: 0.88 },
@@ -406,57 +431,55 @@ const DEFAULT_CIRCUITS = {
 
 let CIRCUITS = JSON.parse(JSON.stringify(DEFAULT_CIRCUITS));
 
-// --- GESTION DE L'HORLOGE EN TEMPS RÉEL ---
+// --- GESTION DE L'HORLOGE EN TEMPS RÉEL (COMPTE À REBOURS) ---
 function updateLiveClocks() {
   const now = new Date();
   
-  // Affichage de l'heure
   const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   document.getElementById('live-time').textContent = timeStr;
 
-  // Calcul du temps écoulé
   const elapsedEl = document.getElementById('live-elapsed');
-  if (RACE && RACE.startTime) {
-    const diffMs = now.getTime() - RACE.startTime;
-    const totalSec = Math.floor(diffMs / 1000);
-    const h = Math.floor(totalSec / 3600);
-    const m = Math.floor((totalSec % 3600) / 60);
-    const s = totalSec % 60;
+  if (RACE && RACE.endTimeMs) {
+    const diffMs = RACE.endTimeMs - now.getTime();
     
-    elapsedEl.innerHTML = `⏱️ Écoulé : <span style="color:white;">${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}</span>`;
+    if (diffMs > 0) {
+      const totalSec = Math.floor(diffMs / 1000);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      elapsedEl.innerHTML = `🏁 Restant : <span style="color:white;">${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}</span>`;
+    } else {
+      elapsedEl.innerHTML = `🏁 Course Terminée`;
+    }
   } else {
     elapsedEl.innerHTML = `⏳ Attente course`;
   }
 }
 setInterval(updateLiveClocks, 1000);
-updateLiveClocks(); // Appel initial immédiat
+updateLiveClocks(); 
 
 // --- SYNCHRONISATION INITIALE ---
 window.addEventListener('load', ()=>{
   
-  // 1. On charge l'interface instantanément pour éviter le bug d'affichage
   chargerSelectCircuits();
   document.getElementById('circuit-select').addEventListener('change', onCircuitChange);
   document.getElementById('mode-pluie').addEventListener('change', onCircuitChange);
   document.getElementById('nb-voitures').addEventListener('input', renderCarNumberInputs);
   renderCarNumberInputs();
 
-  // 2. On écoute Firebase en arrière-plan
   circuitsRef.on('value', (snapshot) => {
     if(snapshot.exists()) {
       CIRCUITS = snapshot.val();
-      chargerSelectCircuits(); // Met à jour silencieusement
+      chargerSelectCircuits(); 
     } else {
-      circuitsRef.set(CIRCUITS); // Initialise le Cloud avec nos données par défaut
+      circuitsRef.set(CIRCUITS); 
     }
   });
 
-  // Écoute de la course en cours
   raceRef.on('value', (snapshot) => {
     if(snapshot.exists()) {
       RACE = snapshot.val();
       
-      // Assurer que le tableau d'historique existe même s'il est vide
       RACE.voitures.forEach(v => {
         if(!v.historique) v.historique = [];
       });
@@ -472,6 +495,7 @@ window.addEventListener('load', ()=>{
   });
 });
 
+// --- GESTION DES CIRCUITS ---
 function chargerSelectCircuits() {
   const select = document.getElementById('circuit-select');
   const currentVal = select.value;
@@ -542,7 +566,7 @@ function sauvegarderCircuitModal() {
     defaultConso: parseFloat(document.getElementById('modal-c-conso').value) || 0
   };
   
-  circuitsRef.set(CIRCUITS); // Sauvegarde sur le Cloud
+  circuitsRef.set(CIRCUITS); 
   document.getElementById('circuit-select').value = key;
   fermerModalCircuit();
 }
@@ -561,7 +585,7 @@ function ajouterFenetre(debut = '', fin = '') {
 
 function onCircuitChange(){
   const select = document.getElementById('circuit-select');
-  if(!select || !select.value) return; // Sécurité supplémentaire
+  if(!select || !select.value) return; 
   
   const key = select.value;
   const c = CIRCUITS[key];
@@ -573,7 +597,7 @@ function onCircuitChange(){
   document.getElementById('conso-moyenne').value = c.defaultConso;
 
   const badge = c.mode === "WINDOW_LIMIT"
-    ? '<span class="badge-mode badge-window">Fenetre d arrêt</span>'
+    ? '<span class="badge-mode badge-window">Fenêtre d\'arrêt</span>'
     : '<span class="badge-mode badge-time">Course à durée fixe</span>';
 
   document.getElementById('circuit-info').innerHTML =
@@ -587,8 +611,6 @@ function onCircuitChange(){
   if(c.mode === "WINDOW_LIMIT" && container && container.children.length === 0) {
     ajouterFenetre();
   }
-
-  document.getElementById('timelimit-fields').classList.toggle('hidden', c.mode !== "TIME_LIMIT");
 }
 
 function renderCarNumberInputs(){
@@ -612,6 +634,8 @@ function formatSecondsToMinSec(sec){
   return m + ':' + s.padStart(6,'0');
 }
 
+// --- DÉMARRAGE ET ÉDITION EN COURS DE COURSE ---
+
 function demarrerCourse(){
   const key = document.getElementById('circuit-select').value;
   const circuit = CIRCUITS[key];
@@ -620,9 +644,14 @@ function demarrerCourse(){
   const tempsTourMoyen = pluie ? circuit.refPluie : circuit.refSec;
   const numeros = [...document.querySelectorAll('#cars-numbers input')].map(i=>parseInt(i.value)||0);
 
+  const heureFinCourse = document.getElementById('heure-fin-course').value;
+  if(!heureFinCourse) {
+      alert("Veuillez renseigner la Date et Heure de fin de course pour lancer le décompte.");
+      return;
+  }
+  const endTimeMs = new Date(heureFinCourse).getTime();
+
   let fenetres = [];
-  let heureFinCourse = null;
-  
   if(circuit.mode === "WINDOW_LIMIT"){
     const rows = document.querySelectorAll('.window-row');
     rows.forEach(row => {
@@ -630,8 +659,6 @@ function demarrerCourse(){
       const f = row.querySelector('.win-end').value;
       if(d && f) fenetres.push({ debut: d, fin: f });
     });
-  } else {
-    heureFinCourse = document.getElementById('heure-fin-course').value || null;
   }
 
   const nouvelleCourse = {
@@ -643,7 +670,8 @@ function demarrerCourse(){
     tempsTourMoyen,
     reservoir: RESERVOIR_FIXE,
     fenetres: fenetres,
-    heureFinCourse,
+    heureFinCourse: heureFinCourse,
+    endTimeMs: endTimeMs,
     startTime: Date.now(),
     voitures: numeros.map((num, idx)=>({
       id: idx,
@@ -660,9 +688,66 @@ function demarrerCourse(){
 }
 
 function retourConfig(){
-  if(confirm("Arrêter la course en cours ? Tous les autres écrans seront déconnectés.")){
+  if(confirm("🚨 ATTENTION : Arrêter la course effacera TOUT l'historique sur TOUS les écrans. Confirmer ?")){
     raceRef.remove(); 
   }
+}
+
+// --- NOUVELLES FONCTIONS : ÉDITER CONFIGURATION PENDANT LA COURSE ---
+function ouvrirEditCourse() {
+  if (!RACE) return;
+  document.getElementById('edit-conso').value = RACE.consoMoyenne;
+  
+  const winFields = document.getElementById('edit-window-fields');
+  const container = document.getElementById('edit-windows-container');
+  container.innerHTML = '';
+  
+  if (RACE.mode === "WINDOW_LIMIT") {
+    winFields.classList.remove('hidden');
+    if (RACE.fenetres) {
+      RACE.fenetres.forEach(f => ajouterFenetreEdit(f.debut, f.fin));
+    }
+  } else {
+    winFields.classList.add('hidden');
+  }
+
+  document.getElementById('edit-race-modal').classList.remove('hidden');
+}
+
+function fermerEditCourse() {
+  document.getElementById('edit-race-modal').classList.add('hidden');
+}
+
+function ajouterFenetreEdit(debut = '', fin = '') {
+  const container = document.getElementById('edit-windows-container');
+  const div = document.createElement('div');
+  div.className = 'window-row';
+  div.innerHTML = `
+    <input type="time" class="win-start" value="${debut}">
+    <input type="time" class="win-end" value="${fin}">
+    <button type="button" class="btn-remove" onclick="this.parentElement.remove()" title="Supprimer">X</button>
+  `;
+  container.appendChild(div);
+}
+
+function sauvegarderEditCourse() {
+  if (!RACE) return;
+  
+  RACE.consoMoyenne = parseFloat(document.getElementById('edit-conso').value) || RACE.consoMoyenne;
+
+  if (RACE.mode === "WINDOW_LIMIT") {
+    let fenetres = [];
+    const rows = document.querySelectorAll('#edit-windows-container .window-row');
+    rows.forEach(row => {
+      const d = row.querySelector('.win-start').value;
+      const f = row.querySelector('.win-end').value;
+      if (d && f) fenetres.push({ debut: d, fin: f });
+    });
+    RACE.fenetres = fenetres;
+  }
+
+  raceRef.set(RACE); 
+  fermerEditCourse();
 }
 
 function parseTimeStr(timeStr) {
@@ -732,8 +817,14 @@ function renderRacePage(){
   if(RACE.mode === "WINDOW_LIMIT"){
     updateWindowBanner();
   } else if(RACE.mode === "TIME_LIMIT"){
-    banner.innerHTML = "Fin de course prévue : <b style='color: var(--text);'>" + (RACE.heureFinCourse || '--:--') + '</b>';
-    banner.classList.remove('hidden');
+    if(RACE.endTimeMs) {
+      const endD = new Date(RACE.endTimeMs);
+      const timeFormatted = endD.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+      banner.innerHTML = "Fin de course prévue : <b style='color: var(--text);'>" + timeFormatted + '</b>';
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
   } else {
     banner.classList.add('hidden');
   }
@@ -783,7 +874,7 @@ function buildCarCard(v){
     '</div>';
   return card;
 }
-  
+
 function buildHistoryRows(v){
   return [...v.historique].reverse().map(h=>
     '<tr><td>' + h.tour + '</td><td>' + formatSecondsToMinSec(h.tempsTour) + '</td><td>' + h.position + '</td>' +
@@ -806,7 +897,6 @@ function nouveauTour(id){
   v.position = position;
   v.fuel = Math.max(0, v.fuel - RACE.consoMoyenne);
   
-  // Correction Firebase : on vérifie si meilleurTour n'existe pas ou si le nouveau est meilleur
   if(!v.meilleurTour || tempsTour < v.meilleurTour){
     v.meilleurTour = tempsTour;
   }
