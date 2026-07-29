@@ -865,17 +865,24 @@ function nouveauTour(id){
   if(posStr===null) return;
   const position = parseInt(posStr) || v.position;
 
-  // 1. Conso de référence de base (perso ou globale)
-  let consoGlobalTour = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
-  
-  // 2. Logique inverse : Plus le tour est lent par rapport à la ref, moins on consomme.
-  // Ratio = TempsRef / TempsTour. Si tour plus long -> ratio < 1 -> conso réduite.
-  const refSecTour = RACE.tempsTourMoyen || 150.0;
-  const ratioRythme = refSecTour / tempsTour;
-  
-  // Sécurité pour éviter des aberrations si le tour est infiniment long ou court
-  const ratioPondere = Math.max(0.3, Math.min(1.5, ratioRythme)); 
-  const consoTourReelle = consoGlobalTour * ratioPondere;
+  // 1. Conso de référence standard
+  let consoStandard = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
+  const tempsRefSec = RACE.tempsTourMoyen || 150.0;
+
+  // 2. Calcul du débit de base par seconde (L/s)
+  let debitParSeconde = consoStandard / tempsRefSec;
+
+  // 3. Logique de débit variable : 
+  // Si le tour est plus lent que la référence (ex: trafic, FCY, Safety Car), 
+  // le moteur ne force pas, le débit instantané baisse fortement.
+  if (tempsTour > tempsRefSec) {
+    // Plus le tour est long par rapport à la ref, plus on réduit le débit par seconde
+    const facteurRalenti = tempsRefSec / tempsTour; 
+    debitParSeconde *= facteurRalenti * 0.6; // Ajustement du niveau de ralenti moteur
+  }
+
+  // 4. Conso réelle du tour = Débit par seconde × Temps total passé sur ce tour
+  const consoTourReelle = debitParSeconde * tempsTour;
 
   v.tourActuel += 1;
   v.position = position;
@@ -888,7 +895,6 @@ function nouveauTour(id){
 
   raceRef.set(RACE); 
 }
-
 function modifierFuelManuel(id){
   const v = RACE.voitures.find(x=>x.id===id);
   const val = prompt('Nouvelle valeur essence restante (L) pour la voiture #' + v.numero + ' :', v.fuel.toFixed(1));
