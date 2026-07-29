@@ -34,7 +34,7 @@
   h1,h2,h3{ margin:0; }
   .hidden{ display:none !important; }
 
-  /* --- HORLOGE ET TEMPS ECOULE (EN HAUT A DROITE) --- */
+  /* --- HORLOGE ET TEMPS RESTANT (EN HAUT A DROITE) --- */
   .live-clock-container {
     position: absolute;
     top: 15px;
@@ -102,7 +102,7 @@
     font-style: normal;
   }
 
-  /* --- RESTE DU CSS --- */
+  /* --- SETUP & FORMULAIRES --- */
   #setup-page{
     max-width: 720px;
     margin: 20px auto 40px auto;
@@ -193,10 +193,6 @@
     border-left: 4px solid var(--warn);
   }
   .window-banner b{ color: var(--warn); }
-
-  /* Style bouton FCY actif */
-  .btn-fcy { background: var(--panel2); color: var(--text); border: 1px solid #444 !important; }
-  .btn-fcy.active { background: var(--warn) !important; color: #000 !important; animation: blink 1s infinite alternate; font-weight: 900; }
 
   #cars-container{
     display:grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 18px;
@@ -394,8 +390,7 @@
     <h1 id="race-title">Course <span>en cours</span></h1>
     <div class="meta" id="race-meta"></div>
     <div style="display: flex; gap: 10px; align-items: center;">
-      <!-- BOUTON FCY -->
-      <button id="btn-toggle-fcy" class="btn-fcy" style="padding: 8px 14px; width: auto;" onclick="toggleFCY()">⚠️ Full Course Yellow (FCY)</button>
+      <!-- Bouton FCY supprimé ici -->
       <button class="btn-fuel" style="padding:8px 14px; width: auto; background: var(--panel2);" onclick="ouvrirEditCourse()">⚙️ Éditer config</button>
       <button class="btn-fuel" style="padding:8px 14px; width: auto; color: var(--danger); border-color: var(--danger) !important;" onclick="retourConfig()">⏹️ Arrêter</button>
     </div>
@@ -409,7 +404,7 @@
 // CONFIGURATION FIREBASE
 // ==========================================
 const firebaseConfig = {
-  apiKey: "TON_API_KEY", // <-- RAPPEL : A REMPLACER PAR TES CLES
+  apiKey: "TON_API_KEY",
   authDomain: "ton-projet.firebaseapp.com",
   databaseURL: "https://ton-projet-default-rtdb.europe-west1.firebasedatabase.app",
   projectId: "ton-projet",
@@ -441,7 +436,6 @@ const DEFAULT_CIRCUITS = {
 
 let CIRCUITS = JSON.parse(JSON.stringify(DEFAULT_CIRCUITS));
 
-// --- GESTION DE L'HORLOGE ---
 function updateLiveClocks() {
   const now = new Date();
   document.getElementById('live-time').textContent = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -465,7 +459,6 @@ function updateLiveClocks() {
 setInterval(updateLiveClocks, 1000);
 updateLiveClocks(); 
 
-// --- SYNCHRONISATION FIREBASE ---
 window.addEventListener('load', ()=>{
   chargerSelectCircuits();
   document.getElementById('circuit-select').addEventListener('change', onCircuitChange);
@@ -492,16 +485,6 @@ window.addEventListener('load', ()=>{
 
       document.getElementById('setup-page').classList.add('hidden');
       document.getElementById('race-page').classList.remove('hidden');
-      
-      const btnFcy = document.getElementById('btn-toggle-fcy');
-      if (RACE.isFCY) {
-        btnFcy.classList.add('active');
-        btnFcy.innerHTML = "⚠️ FCY ACTIF (-50% Conso)";
-      } else {
-        btnFcy.classList.remove('active');
-        btnFcy.innerHTML = "⚠️ Full Course Yellow (FCY)";
-      }
-
       renderRacePage();
     } else {
       RACE = null;
@@ -511,14 +494,6 @@ window.addEventListener('load', ()=>{
   });
 });
 
-// --- GESTION BOUTON FCY ---
-function toggleFCY() {
-  if (!RACE) return;
-  RACE.isFCY = !RACE.isFCY;
-  raceRef.set(RACE);
-}
-
-// --- CIRCUITS & SETUP ---
 function chargerSelectCircuits() {
   const select = document.getElementById('circuit-select');
   const currentVal = select.value;
@@ -670,7 +645,6 @@ function demarrerCourse(){
     heureFinCourse: heureFinCourse,
     endTimeMs: endTimeMs,
     startTime: Date.now(),
-    isFCY: false,
     voitures: numeros.map((num, idx)=>({
       id: idx,
       numero: num,
@@ -767,8 +741,8 @@ function updateWindowBanner() {
 
 function renderRacePage(){
   if(!RACE) return;
-  document.getElementById('race-title').innerHTML = RACE.circuitNom + (RACE.pluie ? ' <span>(Pluie)</span>' : '') + (RACE.isFCY ? ' <span style="color:var(--warn);">(FCY ACTIF)</span>' : '');
-  document.getElementById('race-meta').textContent = 'Conso moyenne : ' + RACE.consoMoyenne + ' L/tour' + (RACE.isFCY ? ' (-50% FCY)' : '') + ' - Temps de référence : ' + formatSecondsToMinSec(RACE.tempsTourMoyen) + ' - Réservoir : ' + RACE.reservoir + ' L';
+  document.getElementById('race-title').innerHTML = RACE.circuitNom + (RACE.pluie ? ' <span>(Pluie)</span>' : '');
+  document.getElementById('race-meta').textContent = 'Conso moyenne : ' + RACE.consoMoyenne + ' L/tour - Temps de référence : ' + formatSecondsToMinSec(RACE.tempsTourMoyen) + ' - Réservoir : ' + RACE.reservoir + ' L';
 
   const banner = document.getElementById('window-banner');
   if(RACE.mode === "WINDOW_LIMIT") updateWindowBanner();
@@ -788,12 +762,9 @@ function buildCarCard(v){
   card.id = 'car-' + v.id;
 
   let consoActive = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
-  if (RACE.isFCY) consoActive *= 0.5;
-
   const fuelLow = v.fuel <= consoActive * 2;
   const arret = estimerHeureArret(v, consoActive);
 
-  // Récupération du dernier temps du tour depuis l'historique s'il existe
   let lastLapTime = '-';
   if (v.historique && v.historique.length > 0) {
     const dernierH = v.historique[v.historique.length - 1];
@@ -854,6 +825,7 @@ function updateConsoPerso(id, val) {
   }
 }
 
+// Logique de saisie manuelle avec débit temporel intelligent (pour les tours lents)
 function nouveauTour(id){
   const v = RACE.voitures.find(x=>x.id===id);
   const tempsStr = prompt('Temps au tour n°' + (v.tourActuel+1) + ' pour la voiture #' + v.numero + ' (format mm:ss.mmm ou secondes) :', formatSecondsToMinSec(RACE.tempsTourMoyen));
@@ -865,25 +837,19 @@ function nouveauTour(id){
   if(posStr===null) return;
   const position = parseInt(posStr) || v.position;
 
-  // 1. Conso de référence standard
   let consoStandard = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
   const tempsRefSec = RACE.tempsTourMoyen || 150.0;
 
-  // 2. Calcul du débit de base par seconde (L/s)
-  let debitParSeconde = consoStandard / tempsRefSec;
 
-  // 3. Logique de débit variable : 
-  // Si le tour est plus lent que la référence (ex: trafic, FCY, Safety Car), 
-  // le moteur ne force pas, le débit instantané baisse fortement.
+  // Si le tour est plus lent que la ref, on réduit le débit par seconde (ex: régime moteur plus bas)
+  let debitParSeconde = consoStandard / tempsRefSec;
   if (tempsTour > tempsRefSec) {
-    // Plus le tour est long par rapport à la ref, plus on réduit le débit par seconde
     const facteurRalenti = tempsRefSec / tempsTour; 
-    debitParSeconde *= facteurRalenti * 0.6; // Ajustement du niveau de ralenti moteur
+    debitParSeconde *= facteurRalenti * 0.5; // Plus on traîne, plus le débit chute
   }
 
-  // 4. Conso réelle du tour = Débit par seconde × Temps total passé sur ce tour
+  // La conso réelle est le fruit de ce débit réduit appliqué sur TOUT le temps du tour
   const consoTourReelle = debitParSeconde * tempsTour;
-
   v.tourActuel += 1;
   v.position = position;
   v.fuel = Math.max(0, v.fuel - consoTourReelle);
@@ -895,6 +861,7 @@ function nouveauTour(id){
 
   raceRef.set(RACE); 
 }
+
 function modifierFuelManuel(id){
   const v = RACE.voitures.find(x=>x.id===id);
   const val = prompt('Nouvelle valeur essence restante (L) pour la voiture #' + v.numero + ' :', v.fuel.toFixed(1));
