@@ -865,14 +865,17 @@ function nouveauTour(id){
   if(posStr===null) return;
   const position = parseInt(posStr) || v.position;
 
-  // 1. Récupération de la conso de référence (perso ou globale)
+  // 1. Conso de référence de base (perso ou globale)
   let consoGlobalTour = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
   
-  // 2. Calcul de la consommation au prorata du temps réel du tour saisi 
-  // (Si le tour est plus long, par exemple sous FCY, la voiture consomme proportionnellement au temps passé)
+  // 2. Logique inverse : Plus le tour est lent par rapport à la ref, moins on consomme.
+  // Ratio = TempsRef / TempsTour. Si tour plus long -> ratio < 1 -> conso réduite.
   const refSecTour = RACE.tempsTourMoyen || 150.0;
-  const consoParSeconde = consoGlobalTour / refSecTour;
-  const consoTourReelle = consoParSeconde * tempsTour;
+  const ratioRythme = refSecTour / tempsTour;
+  
+  // Sécurité pour éviter des aberrations si le tour est infiniment long ou court
+  const ratioPondere = Math.max(0.3, Math.min(1.5, ratioRythme)); 
+  const consoTourReelle = consoGlobalTour * ratioPondere;
 
   v.tourActuel += 1;
   v.position = position;
