@@ -371,7 +371,7 @@
 // CONFIGURATION FIREBASE
 // ==========================================
 const firebaseConfig = {
-  apiKey: "AIzaSyBnVDJvJJ4ihn_1ZcZEUVyYscDjU6lozck",
+  apiKey: "AIzaSyBnVDJvJJ4ihn_1ZcZEUVyYsCDjU61ozck",
   authDomain: "tableaudebord4-race.firebaseapp.com",
   projectId: "tableaudebord4-race",
   storageBucket: "tableaudebord4-race.firebasestorage.app",
@@ -391,8 +391,8 @@ const circuitsRef = database.ref('base_circuits');
 
 const RESERVOIR_FIXE = 42;
 let RACE = null;
-let CIRCUITS = {};
 
+// On pré-charge la base par défaut immédiatement pour ne pas bloquer l'interface !
 const DEFAULT_CIRCUITS = {
   "Castellet":   { name: "Castellet (8h)",           mode: "WINDOW_LIMIT", refSec: 152.0, refPluie: 169.0, defaultConso: 1.38 },
   "Dijon":       { name: "Dijon-Prenois",            mode: "WINDOW_LIMIT", refSec: 100.0, refPluie: 111.0, defaultConso: 0.88 },
@@ -402,6 +402,8 @@ const DEFAULT_CIRCUITS = {
   "LeMans":      { name: "Le Mans (8h)",             mode: "WINDOW_LIMIT", refSec: 125.0, refPluie: 142.0, defaultConso: 1.06 },
   "Portimao":    { name: "Portimao (8h)",            mode: "WINDOW_LIMIT", refSec: 122.0, refPluie: 138.0, defaultConso: 1.20 }
 };
+
+let CIRCUITS = JSON.parse(JSON.stringify(DEFAULT_CIRCUITS));
 
 // --- GESTION DE L'HORLOGE EN TEMPS RÉEL ---
 function updateLiveClocks() {
@@ -430,18 +432,25 @@ updateLiveClocks(); // Appel initial immédiat
 
 // --- SYNCHRONISATION INITIALE ---
 window.addEventListener('load', ()=>{
-  // Écoute de la base de circuits (Synchronisation cloud vers tous les écrans)
+  
+  // 1. On charge l'interface instantanément pour éviter le bug d'affichage
+  chargerSelectCircuits();
+  document.getElementById('circuit-select').addEventListener('change', onCircuitChange);
+  document.getElementById('mode-pluie').addEventListener('change', onCircuitChange);
+  document.getElementById('nb-voitures').addEventListener('input', renderCarNumberInputs);
+  renderCarNumberInputs();
+
+  // 2. On écoute Firebase en arrière-plan
   circuitsRef.on('value', (snapshot) => {
     if(snapshot.exists()) {
       CIRCUITS = snapshot.val();
+      chargerSelectCircuits(); // Met à jour silencieusement
     } else {
-      CIRCUITS = DEFAULT_CIRCUITS;
-      circuitsRef.set(CIRCUITS);
+      circuitsRef.set(CIRCUITS); // Initialise le Cloud avec nos données par défaut
     }
-    chargerSelectCircuits();
   });
 
-  // Écoute de la course en cours (Magie du temps réel)
+  // Écoute de la course en cours
   raceRef.on('value', (snapshot) => {
     if(snapshot.exists()) {
       RACE = snapshot.val();
@@ -460,11 +469,6 @@ window.addEventListener('load', ()=>{
       document.getElementById('setup-page').classList.remove('hidden');
     }
   });
-
-  document.getElementById('circuit-select').addEventListener('change', onCircuitChange);
-  document.getElementById('mode-pluie').addEventListener('change', onCircuitChange);
-  document.getElementById('nb-voitures').addEventListener('input', renderCarNumberInputs);
-  renderCarNumberInputs();
 });
 
 function chargerSelectCircuits() {
@@ -555,7 +559,10 @@ function ajouterFenetre(debut = '', fin = '') {
 }
 
 function onCircuitChange(){
-  const key = document.getElementById('circuit-select').value;
+  const select = document.getElementById('circuit-select');
+  if(!select || !select.value) return; // Sécurité supplémentaire
+  
+  const key = select.value;
   const c = CIRCUITS[key];
   if(!c) return;
 
@@ -574,7 +581,9 @@ function onCircuitChange(){
 
   const windowFields = document.getElementById('window-fields');
   windowFields.classList.toggle('hidden', c.mode !== "WINDOW_LIMIT");
-  if(c.mode === "WINDOW_LIMIT" && document.getElementById('windows-container').children.length === 0) {
+  
+  const container = document.getElementById('windows-container');
+  if(c.mode === "WINDOW_LIMIT" && container && container.children.length === 0) {
     ajouterFenetre();
   }
 
@@ -633,7 +642,7 @@ function demarrerCourse(){
     reservoir: RESERVOIR_FIXE,
     fenetres: fenetres,
     heureFinCourse,
-    startTime: Date.now(), // <-- SAUVEGARDE L'HEURE EXACTE DU DÉPART POUR LE TEMPS ÉCOULÉ
+    startTime: Date.now(),
     voitures: numeros.map((num, idx)=>({
       id: idx,
       numero: num,
@@ -645,7 +654,7 @@ function demarrerCourse(){
     }))
   };
 
-  raceRef.set(nouvelleCourse); // Déclenche la création sur le Cloud
+  raceRef.set(nouvelleCourse); 
 }
 
 function retourConfig(){
