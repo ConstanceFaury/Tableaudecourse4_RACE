@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Affichage Paddock - 4-RACE Strategy</title>
+<style>
+  /* --- CHARTE GRAPHIQUE 4-RACE (Noir, Rouge, Blanc) --- */
+  :root{
+    --bg: #050505;          
+    --panel: #121212;       
+    --panel2: #1e1e1e;      
+    --border: #2e2e2e;      
+    --text: #ffffff;        
+    --muted: #a0a0a0;       
+    --accent: #E3000F;      
+    --accent-hover: #ff1a27;
+    --accent2: #ffffff;     
+    --danger: #ff3333;      
+    --warn: #ffcc00;        
+  }
+  *{ box-sizing: border-box; }
+  body{
+    margin:0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+  }
+  h1,h2,h3{ margin:0; }
+  .hidden{ display:none !important; }
+
+  /* --- BRANDING HEADER (TEXTE AU LIEU D'IMAGES) --- */
+  .brand-header {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 40px;
+    padding: 20px;
+    background: var(--panel);
+    border-bottom: 2px solid var(--accent);
+    margin-bottom: 20px;
+    user-select: none;
+  }
+  
+  .logo-4race {
+    font-size: 38px;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 2px;
+    color: var(--text);
+    text-transform: uppercase;
+  }
+  
+  .logo-4race span.red-4 {
+    color: var(--accent);
+  }
+
+  .logo-funcup {
+    font-size: 30px;
+    font-weight: 800;
+    font-style: italic;
+    color: var(--text); /* FunCup en blanc */
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-funcup span.car-icon {
+    font-size: 36px;
+    font-style: normal;
+  }
+
+  /* --- RESTE DU CSS --- */
+  #setup-page{
+    max-width: 720px;
+    margin: 20px auto 40px auto;
+    padding: 30px;
+    background: var(--panel);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+  }
+  #setup-page h1{
+    color: var(--text);
+    font-size: 28px;
+    margin-bottom: 20px;
+    text-align:center;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  #setup-page h1 span { color: var(--accent); }
+  
+  .field{ margin-bottom: 18px; }
+  .field label{
+    display:block;
+    margin-bottom:6px;
+    color: var(--muted);
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .field input, .field select{
+    width:100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--text);
+    font-size: 15px;
+  }
+  .checkbox-field{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-bottom: 18px;
+  }
+  .checkbox-field input{ width:auto; }
+  .checkbox-field label{ color: var(--text); font-size:14px; margin:0; text-transform: none; }
+  #cars-numbers{
+    display:grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px,1fr));
+    gap: 10px;
+  }
+  .row2{ display:grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  button{ cursor:pointer; border:none; border-radius: 8px; font-weight:700; font-size:15px; text-transform: uppercase; transition: all 0.2s; }
+  .btn-main{ width:100%; padding: 14px; background: var(--accent); color:#fff; margin-top: 10px; }
+  .btn-main:hover{ background: var(--accent-hover); box-shadow: 0 0 10px rgba(227, 0, 15, 0.4); }
+  .circuit-info{ font-size:13px; color: var(--muted); margin-top:6px; }
+  .badge-mode{
+    display:inline-block; padding: 2px 8px; border-radius: 6px;
+    font-size: 11px; font-weight:800; text-transform: uppercase; margin-left: 8px;
+  }
+  .badge-window{ background: var(--warn); color:#000; }
+  .badge-time{ background: var(--accent2); color:#000; }
+
+  .window-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+  .window-row input { flex: 1; }
+  .btn-remove { background: var(--border); color: var(--text); padding: 10px; border-radius: 8px; cursor: pointer; border: none; font-weight: bold; }
+  .btn-remove:hover { background: var(--danger); }
+  
+  /* Modal Styles */
+  #circuit-modal {
+    position: fixed; top:0; left:0; width:100%; height:100%;
+    background: rgba(0,0,0,0.85); display:flex; justify-content:center; align-items:center; z-index: 100;
+  }
+  .modal-content {
+    background: var(--panel); padding: 25px; border-radius: 12px; border: 1px solid var(--border); width: 90%; max-width: 500px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+  }
+
+  #race-page{ padding: 0 20px 20px 20px; }
+  .top-bar{
+    display:flex; justify-content: space-between; align-items:center;
+    margin-bottom: 20px; flex-wrap: wrap; gap: 10px;
+  }
+  .top-bar h1{ color: var(--text); font-size: 22px; text-transform: uppercase; }
+  .top-bar h1 span { color: var(--accent); }
+  .top-bar .meta{ color: var(--muted); font-size: 14px; }
+  .window-banner{
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 16px; margin-bottom: 18px; font-size: 14px; display:flex; gap: 24px; flex-wrap: wrap;
+    border-left: 4px solid var(--warn);
+  }
+  .window-banner b{ color: var(--warn); }
+  #cars-container{
+    display:grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px;
+  }
+  .car-card{ background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow:hidden; }
+  
+  .car-header{
+    display:flex; align-items:center; justify-content: space-between;
+    padding: 12px 16px; background: linear-gradient(90deg, var(--accent), #4a0004);
+    border-bottom: 2px solid var(--border);
+  }
+  .car-header .num{ font-size: 28px; font-weight: 900; color:#fff; font-style: italic; padding-right: 15px; }
+  .car-header .pos{ font-size:14px; color:#fff; text-align:center; text-transform: uppercase; }
+  .car-header .pos input{ width:50px; text-align:center; border-radius:6px; border:none; padding:4px; font-weight:800; background: rgba(255,255,255,0.9); color: #000; }
+  .car-header .lap{ font-size:14px; color:#fff; text-align:right; text-transform: uppercase; }
+  .car-header .lap span{ font-size:22px; font-weight:900; display:block; }
+
+  .car-stats{ display:grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--border); background: var(--panel2); }
+  .stat{ padding: 10px 14px; border-right: 1px solid var(--border); }
+  .stat:last-child{ border-right:none; }
+  .stat .label{ font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; font-weight: bold; }
+  .stat .value{ font-size: 18px; font-weight: 800; margin-top:3px; }
+  .stat .value.fuel-low{ color: var(--danger); animation: blink 1s infinite alternate; }
+  .stat .value.best{ color: var(--accent2); }
+  .stat .value.in-window{ color: var(--warn); }
+  .stat .value.out-window{ color: var(--danger); }
+  .stat .sub{ font-size: 11px; color: var(--muted); margin-top:2px; }
+
+  @keyframes blink { from { opacity: 1; } to { opacity: 0.5; } }
+
+  .car-actions{ padding: 12px 14px; display:flex; gap: 8px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  .car-actions button{ padding: 10px 12px; font-size:13px; flex: 1; }
+  
+  .btn-lap{ background: var(--accent2); color:#000; box-shadow: 0 2px 5px rgba(255,255,255,0.1); }
+  .btn-lap:hover{ background: #e0e0e0; }
+  .btn-fuel{ background: var(--panel2); color: var(--text); border: 1px solid #444 !important; }
+  .btn-fuel:hover{ background: #333; }
+
+  table{ width:100%; border-collapse: collapse; font-size: 13px; }
+  thead th{
+    background: #181818; color: var(--muted); text-transform: uppercase;
+    font-size: 11px; padding: 10px; text-align:left; position: sticky; top:0;
+    border-bottom: 1px solid var(--border);
+  }
+  tbody td{ padding: 8px 10px; border-top: 1px solid var(--border); }
+  tbody tr:nth-child(even){ background: rgba(255,255,255,0.02); }
+  tbody tr:hover{ background: rgba(227, 0, 15, 0.1); }
+  .table-wrap{ max-height: 260px; overflow-y: auto; background: var(--panel); }
+  .fuel-editable{
+    width: 65px; padding: 4px 6px; background: var(--bg);
+    border: 1px solid var(--border); color: var(--text); border-radius: 5px; font-weight: bold;
+  }
+  .empty-history{ padding: 20px; text-align:center; color: var(--muted); font-size: 13px; font-style: italic; }
+</style>
+</head>
+<body>
+
+<!-- HEADER COMMUN (Texte stylisé au lieu d'images) -->
+<div class="brand-header">
+  <div class="logo-4race"><span class="red-4">4</span>-RACE</div>
+  <div class="logo-funcup"><span class="car-icon">🚗</span> FunCup</div>
+</div>
+
+<div id="setup-page">
+  <h1>Configuration <span>Stratégie</span></h1>
+
+  <div class="field" style="display: flex; gap: 10px; align-items: flex-end;">
+    <div style="flex: 1;">
+      <label>Circuit</label>
+      <select id="circuit-select"></select>
+    </div>
+    <button type="button" class="btn-fuel" style="padding: 10px 15px; width: auto;" onclick="ouvrirGestionCircuits()">⚙️ Gérer</button>
+  </div>
+  <div class="circuit-info" id="circuit-info" style="margin-bottom: 18px;"></div>
+
+  <div class="checkbox-field">
+    <input type="checkbox" id="mode-pluie">
+    <label for="mode-pluie">Conditions pluie (utilise le temps de référence pluie)</label>
+  </div>
+
+  <div class="row2">
+    <div class="field">
+      <label>Nombre de voitures</label>
+      <input type="number" id="nb-voitures" min="1" max="20" value="1">
+    </div>
+    <div class="field">
+      <label>Conso moyenne (L/tour)</label>
+      <input type="number" id="conso-moyenne" step="0.01" value="1.5">
+    </div>
+  </div>
+
+  <div id="window-fields" class="field hidden">
+    <label>Fenêtres d'arrêt prévues (Début - Fin)</label>
+    <div id="windows-container"></div>
+    <button type="button" class="btn-fuel" onclick="ajouterFenetre()" style="margin-top: 10px; width: auto;">+ Ajouter une fenêtre</button>
+  </div>
+
+  <div id="timelimit-fields" class="field hidden">
+    <label>Heure de fin de course</label>
+    <input type="time" id="heure-fin-course">
+  </div>
+
+  <div class="field">
+    <label>Numéros des voitures</label>
+    <div id="cars-numbers"></div>
+  </div>
+
+  <button class="btn-main" onclick="demarrerCourse()">Démarrer le suivi</button>
+</div>
+
+<!-- Modal Gestion Circuits -->
+<div id="circuit-modal" class="hidden">
+  <div class="modal-content">
+    <h2 style="margin-bottom: 20px; color: var(--accent); text-transform: uppercase;">Base de données</h2>
+    
+    <div class="field">
+      <label>Action</label>
+      <select id="modal-select-circuit" onchange="chargerCircuitDansModal()">
+        <option value="NEW">-- Ajouter un nouveau circuit --</option>
+      </select>
+    </div>
+    
+    <div class="field">
+      <label>Nom du circuit</label>
+      <input type="text" id="modal-c-name" placeholder="Ex: Monza (8h)">
+    </div>
+    
+    <div class="field">
+      <label>Mode de course</label>
+      <select id="modal-c-mode">
+        <option value="WINDOW_LIMIT">Fenêtres d'arrêt</option>
+        <option value="TIME_LIMIT">Durée fixe</option>
+      </select>
+    </div>
+    
+    <div class="row2">
+      <div class="field">
+        <label>Temps sec (sec)</label>
+        <input type="number" id="modal-c-sec" step="0.1">
+      </div>
+      <div class="field">
+        <label>Temps pluie (sec)</label>
+        <input type="number" id="modal-c-pluie" step="0.1">
+      </div>
+    </div>
+    
+    <div class="field">
+      <label>Conso par défaut (L/tour)</label>
+      <input type="number" id="modal-c-conso" step="0.01">
+    </div>
+    
+    <div style="display:flex; gap:10px; margin-top: 20px;">
+      <button class="btn-main" style="margin-top:0;" onclick="sauvegarderCircuitModal()">Enregistrer</button>
+      <button class="btn-fuel" style="width:100%; padding:14px;" onclick="fermerModalCircuit()">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<div id="race-page" class="hidden">
+  <div class="top-bar">
+    <h1 id="race-title">Course <span>en cours</span></h1>
+    <div class="meta" id="race-meta"></div>
+    <button class="btn-fuel" style="padding:8px 14px; width: auto;" onclick="retourConfig()">Nouvelle config</button>
+  </div>
+  <div class="window-banner" id="window-banner"></div>
+  <div id="cars-container"></div>
+</div>
+
+<script>
+const RESERVOIR_FIXE = 42;
+const STORAGE_KEY = "paddock_race_state_v3";
+const CIRCUITS_KEY = "paddock_circuits_db";
+
+const DEFAULT_CIRCUITS = {
+  "Castellet":   { name: "Castellet (8h)",           mode: "WINDOW_LIMIT", refSec: 152.0, refPluie: 169.0, defaultConso: 1.38 },
+  "Dijon":       { name: "Dijon-Prenois",            mode: "WINDOW_LIMIT", refSec: 100.0, refPluie: 111.0, defaultConso: 0.88 },
+  "SPA":         { name: "SPA (25h)",                mode: "TIME_LIMIT",   refSec: 185.0, refPluie: 205.0, defaultConso: 1.77 },
+  "Nogaro":      { name: "Nogaro (8h)",              mode: "WINDOW_LIMIT", refSec: 104.0, refPluie: 118.0, defaultConso: 0.92 },
+  "Magny-cours": { name: "Magny cours (8h)",         mode: "WINDOW_LIMIT", refSec: 116.0, refPluie: 132.0, defaultConso: 1.17 },
+  "LeMans":      { name: "Le Mans (8h)",             mode: "WINDOW_LIMIT", refSec: 125.0, refPluie: 142.0, defaultConso: 1.06 },
+  "Portimao":    { name: "Portimao (8h)",            mode: "WINDOW_LIMIT", refSec: 122.0, refPluie: 138.0, defaultConso: 1.20 }
+};
+
+let CIRCUITS = JSON.parse(localStorage.getItem(CIRCUITS_KEY)) || DEFAULT_CIRCUITS;
+let RACE = null;
+
+function initSetupPage(){
+  chargerSelectCircuits();
+  document.getElementById('circuit-select').addEventListener('change', onCircuitChange);
+  document.getElementById('mode-pluie').addEventListener('change', onCircuitChange);
+  
+  document.getElementById('nb-voitures').addEventListener('input', renderCarNumberInputs);
+  renderCarNumberInputs();
+}
+
+function chargerSelectCircuits() {
+  const select = document.getElementById('circuit-select');
+  select.innerHTML = '';
+  Object.keys(CIRCUITS).forEach(key=>{
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = CIRCUITS[key].name;
+    select.appendChild(opt);
+  });
+  onCircuitChange();
+}
+
+function ouvrirGestionCircuits() {
+  const modalSelect = document.getElementById('modal-select-circuit');
+  modalSelect.innerHTML = '<option value="NEW">-- Ajouter un nouveau circuit --</option>';
+  
+  Object.keys(CIRCUITS).forEach(key => {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = CIRCUITS[key].name;
+    modalSelect.appendChild(opt);
+  });
+  
+  modalSelect.value = document.getElementById('circuit-select').value;
+  chargerCircuitDansModal();
+  document.getElementById('circuit-modal').classList.remove('hidden');
+}
+
+function fermerModalCircuit() {
+  document.getElementById('circuit-modal').classList.add('hidden');
+}
+
+function chargerCircuitDansModal() {
+  const key = document.getElementById('modal-select-circuit').value;
+  if (key === "NEW") {
+    document.getElementById('modal-c-name').value = "";
+    document.getElementById('modal-c-mode').value = "WINDOW_LIMIT";
+    document.getElementById('modal-c-sec').value = "";
+    document.getElementById('modal-c-pluie').value = "";
+    document.getElementById('modal-c-conso').value = "";
+  } else {
+    const c = CIRCUITS[key];
+    document.getElementById('modal-c-name').value = c.name;
+    document.getElementById('modal-c-mode').value = c.mode;
+    document.getElementById('modal-c-sec').value = c.refSec;
+    document.getElementById('modal-c-pluie').value = c.refPluie;
+    document.getElementById('modal-c-conso').value = c.defaultConso;
+  }
+}
+
+function sauvegarderCircuitModal() {
+  const name = document.getElementById('modal-c-name').value.trim();
+  if(!name) return alert("Le nom du circuit est obligatoire.");
+  
+  let key = document.getElementById('modal-select-circuit').value;
+  if (key === "NEW") {
+    key = name.replace(/[^a-zA-Z0-9]/g, '');
+    if(!key) key = "Circuit" + Date.now();
+  }
+  
+  CIRCUITS[key] = {
+    name: name,
+    mode: document.getElementById('modal-c-mode').value,
+    refSec: parseFloat(document.getElementById('modal-c-sec').value) || 0,
+    refPluie: parseFloat(document.getElementById('modal-c-pluie').value) || 0,
+    defaultConso: parseFloat(document.getElementById('modal-c-conso').value) || 0
+  };
+  
+  localStorage.setItem(CIRCUITS_KEY, JSON.stringify(CIRCUITS));
+  chargerSelectCircuits();
+  document.getElementById('circuit-select').value = key;
+  onCircuitChange();
+  fermerModalCircuit();
+}
+
+function ajouterFenetre(debut = '', fin = '') {
+  const container = document.getElementById('windows-container');
+  const div = document.createElement('div');
+  div.className = 'window-row';
+  div.innerHTML = `
+    <input type="time" class="win-start" value="${debut}">
+    <input type="time" class="win-end" value="${fin}">
+    <button type="button" class="btn-remove" onclick="this.parentElement.remove()" title="Supprimer">X</button>
+  `;
+  container.appendChild(div);
+}
+
+function onCircuitChange(){
+  const key = document.getElementById('circuit-select').value;
+  const c = CIRCUITS[key];
+  if(!c) return;
+
+  const pluie = document.getElementById('mode-pluie').checked;
+  const refTemps = pluie ? c.refPluie : c.refSec;
+
+  document.getElementById('conso-moyenne').value = c.defaultConso;
+
+  const badge = c.mode === "WINDOW_LIMIT"
+    ? '<span class="badge-mode badge-window">Fenetre d arrêt</span>'
+    : '<span class="badge-mode badge-time">Course à durée fixe</span>';
+
+  document.getElementById('circuit-info').innerHTML =
+    'Temps de référence : ' + formatSecondsToMinSec(refTemps) + (pluie ? ' (pluie)' : ' (sec)') +
+    ' - Réservoir : ' + RESERVOIR_FIXE + ' L ' + badge;
+
+  const windowFields = document.getElementById('window-fields');
+  windowFields.classList.toggle('hidden', c.mode !== "WINDOW_LIMIT");
+  if(c.mode === "WINDOW_LIMIT" && document.getElementById('windows-container').children.length === 0) {
+    ajouterFenetre();
+  }
+
+  document.getElementById('timelimit-fields').classList.toggle('hidden', c.mode !== "TIME_LIMIT");
+}
+
+function renderCarNumberInputs(){
+  const nb = parseInt(document.getElementById('nb-voitures').value) || 1;
+  const container = document.getElementById('cars-numbers');
+  const existing = [...container.querySelectorAll('input')].map(i=>i.value);
+  container.innerHTML = '';
+  for(let i=0;i<nb;i++){
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.placeholder = 'N° voiture ' + (i+1);
+    input.value = existing[i] || (i+1);
+    container.appendChild(input);
+  }
+}
+
+function formatSecondsToMinSec(sec){
+  const m = Math.floor(sec/60);
+  const s = (sec%60).toFixed(3);
+  return m + ':' + s.padStart(6,'0');
+}
+
+function demarrerCourse(){
+  const key = document.getElementById('circuit-select').value;
+  const circuit = CIRCUITS[key];
+  const pluie = document.getElementById('mode-pluie').checked;
+  const consoMoyenne = parseFloat(document.getElementById('conso-moyenne').value) || circuit.defaultConso;
+  const tempsTourMoyen = pluie ? circuit.refPluie : circuit.refSec;
+  const numeros = [...document.querySelectorAll('#cars-numbers input')].map(i=>parseInt(i.value)||0);
+
+  let fenetres = [];
+  let heureFinCourse = null;
+  
+  if(circuit.mode === "WINDOW_LIMIT"){
+    const rows = document.querySelectorAll('.window-row');
+    rows.forEach(row => {
+      const d = row.querySelector('.win-start').value;
+      const f = row.querySelector('.win-end').value;
+      if(d && f) fenetres.push({ debut: d, fin: f });
+    });
+  } else {
+    heureFinCourse = document.getElementById('heure-fin-course').value || null;
+  }
+
+  RACE = {
+    circuitKey: key,
+    circuitNom: circuit.name,
+    mode: circuit.mode,
+    pluie,
+    consoMoyenne,
+    tempsTourMoyen,
+    reservoir: RESERVOIR_FIXE,
+    fenetres: fenetres,
+    heureFinCourse,
+    voitures: numeros.map((num, idx)=>({
+      id: idx,
+      numero: num,
+      position: idx+1,
+      tourActuel: 0,
+      fuel: RESERVOIR_FIXE,
+      meilleurTour: null,
+      historique: []
+    }))
+  };
+
+  saveState();
+  document.getElementById('setup-page').classList.add('hidden');
+  document.getElementById('race-page').classList.remove('hidden');
+  renderRacePage();
+}
+
+function retourConfig(){
+  if(confirm("Revenir à la configuration ? La course en cours sera effacée.")){
+    localStorage.removeItem(STORAGE_KEY);
+    RACE = null;
+    document.getElementById('race-page').classList.add('hidden');
+    document.getElementById('setup-page').classList.remove('hidden');
+  }
+}
+
+function parseTimeStr(timeStr) {
+  const parts = timeStr.split(':').map(Number);
+  const d = new Date();
+  d.setHours(parts[0], parts[1], 0, 0);
+  return d;
+}
+
+function updateWindowBanner() {
+  const banner = document.getElementById('window-banner');
+  if (RACE.mode !== "WINDOW_LIMIT" || !RACE.fenetres || RACE.fenetres.length === 0) {
+    return;
+  }
+
+  const now = new Date();
+  let fenetreActive = null;
+  let prochaineFenetre = null;
+  let minDiff = Infinity;
+
+  for (let f of RACE.fenetres) {
+    let debutDate = parseTimeStr(f.debut);
+    let finDate = parseTimeStr(f.fin);
+
+    if (finDate < debutDate) {
+      finDate.setDate(finDate.getDate() + 1);
+    }
+    
+    if (debutDate < now && (now - debutDate) > 12 * 3600 * 1000) {
+        debutDate.setDate(debutDate.getDate() + 1);
+        finDate.setDate(finDate.getDate() + 1);
+    }
+
+    if (now >= debutDate && now <= finDate) {
+      fenetreActive = f;
+      break; 
+    } else if (now < debutDate) {
+      const diffMs = debutDate - now;
+      if (diffMs < minDiff) {
+        minDiff = diffMs;
+        prochaineFenetre = { ...f, diffMin: Math.floor(diffMs / 60000) };
+      }
+    }
+  }
+
+  banner.classList.remove('hidden');
+
+  if (fenetreActive) {
+    banner.innerHTML = `<span style="color: var(--accent2); font-weight: bold;">🔴 FENÊTRE OUVERTE</span> &nbsp;|&nbsp; Fermeture à <b>${fenetreActive.fin}</b>`;
+  } else if (prochaineFenetre) {
+    const h = Math.floor(prochaineFenetre.diffMin / 60);
+    const m = prochaineFenetre.diffMin % 60;
+    const tempsRestant = h > 0 ? `${h}h ${m}min` : `${m}min`;
+    banner.innerHTML = `<span>🟡 Prochaine fenêtre dans <b>${tempsRestant}</b></span> &nbsp;|&nbsp; Ouverture à <b>${prochaineFenetre.debut}</b>`;
+  } else {
+    banner.innerHTML = `<span style="color: var(--muted);">⚪ Toutes les fenêtres programmées sont passées</span>`;
+  }
+}
+
+function renderRacePage(){
+  document.getElementById('race-title').innerHTML = RACE.circuitNom + (RACE.pluie ? ' <span>(Pluie)</span>' : '');
+  document.getElementById('race-meta').textContent =
+    'Conso moyenne : ' + RACE.consoMoyenne + ' L/tour - Temps de référence : ' + formatSecondsToMinSec(RACE.tempsTourMoyen) + ' - Réservoir : ' + RACE.reservoir + ' L';
+
+  const banner = document.getElementById('window-banner');
+  if(RACE.mode === "WINDOW_LIMIT"){
+    updateWindowBanner();
+  } else if(RACE.mode === "TIME_LIMIT"){
+    banner.innerHTML = "Fin de course prévue : <b style='color: var(--text);'>" + (RACE.heureFinCourse || '--:--') + '</b>';
+    banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden');
+  }
+
+  const container = document.getElementById('cars-container');
+  container.innerHTML = '';
+  RACE.voitures.forEach(v=> container.appendChild(buildCarCard(v)));
+}
+
+function buildCarCard(v){
+  const card = document.createElement('div');
+  card.className = 'car-card';
+  card.id = 'car-' + v.id;
+
+  const fuelLow = v.fuel <= RACE.consoMoyenne * 2;
+  const arret = estimerHeureArret(v);
+
+  card.innerHTML =
+    '<div class="car-header">' +
+      '<div class="num">#' + v.numero + '</div>' +
+      '<div class="pos">Position<br><input type="number" value="' + v.position + '" min="1" onchange="updatePosition(' + v.id + ', this.value)"></div>' +
+      '<div class="lap">Tour<br><span>' + v.tourActuel + '</span></div>' +
+    '</div>' +
+    '<div class="car-stats">' +
+      '<div class="stat">' +
+        '<div class="label">Essence restante</div>' +
+        '<div class="value ' + (fuelLow ? 'fuel-low' : '') + '">' + v.fuel.toFixed(1) + ' L</div>' +
+      '</div>' +
+      '<div class="stat">' +
+        '<div class="label">Arrêt prévu</div>' +
+        '<div class="value ' + arret.classe + '">' + arret.heure + '</div>' +
+        '<div class="sub">' + arret.info + '</div>' +
+      '</div>' +
+      '<div class="stat">' +
+        '<div class="label">Meilleur tour</div>' +
+        '<div class="value best">' + (v.meilleurTour !== null ? formatSecondsToMinSec(v.meilleurTour) : '-') + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="car-actions">' +
+      '<button class="btn-lap" onclick="nouveauTour(' + v.id + ')">+ Nouveau tour</button>' +
+      '<button class="btn-fuel" onclick="modifierFuelManuel(' + v.id + ')">Ajuster Fuel</button>' +
+    '</div>' +
+    '<div class="table-wrap">' +
+      '<table><thead><tr><th>Tour</th><th>Temps</th><th>Position</th><th>Fuel (L)</th></tr></thead>' +
+      '<tbody id="history-' + v.id + '">' + buildHistoryRows(v) + '</tbody></table>' +
+      (v.historique.length===0 ? '<div class="empty-history">Aucun tour enregistré pour le moment.</div>' : '') +
+    '</div>';
+  return card;
+}
+
+function buildHistoryRows(v){
+  return [...v.historique].reverse().map(h=>
+    '<tr><td>' + h.tour + '</td><td>' + formatSecondsToMinSec(h.tempsTour) + '</td><td>' + h.position + '</td>' +
+    '<td><input class="fuel-editable" type="number" step="0.1" value="' + h.fuel.toFixed(1) + '" onchange="updateHistoryFuel(' + v.id + ', ' + h.tour + ', this.value)"></td></tr>'
+  ).join('');
+}
+
+function nouveauTour(id){
+  const v = RACE.voitures.find(x=>x.id===id);
+  const tempsStr = prompt('Temps au tour n°' + (v.tourActuel+1) + ' pour la voiture #' + v.numero + ' (format mm:ss.mmm ou secondes) :', formatSecondsToMinSec(RACE.tempsTourMoyen));
+  if(tempsStr===null) return;
+  const tempsTour = parseTempsInput(tempsStr);
+  if(!tempsTour || tempsTour<=0){ alert('Temps invalide.'); return; }
+
+  const posStr = prompt('Position actuelle de la voiture #' + v.numero + ' :', v.position);
+  if(posStr===null) return;
+  const position = parseInt(posStr) || v.position;
+
+  v.tourActuel += 1;
+  v.position = position;
+  v.fuel = Math.max(0, v.fuel - RACE.consoMoyenne);
+  if(v.meilleurTour === null || tempsTour < v.meilleurTour){
+    v.meilleurTour = tempsTour;
+  }
+  v.historique.push({ tour: v.tourActuel, tempsTour: tempsTour, position: position, fuel: v.fuel });
+
+  saveState();
+  refreshCarCard(id);
+}
+
+function modifierFuelManuel(id){
+  const v = RACE.voitures.find(x=>x.id===id);
+  const val = prompt('Nouvelle valeur essence restante (L) pour la voiture #' + v.numero + ' :', v.fuel.toFixed(1));
+  if(val===null) return;
+  const fuel = parseFloat(val);
+  if(isNaN(fuel) || fuel<0){ alert('Valeur invalide.'); return; }
+  v.fuel = fuel;
+  saveState();
+  refreshCarCard(id);
+}
+
+function updatePosition(id, val){
+  const v = RACE.voitures.find(x=>x.id===id);
+  v.position = parseInt(val) || v.position;
+  saveState();
+}
+
+function updateHistoryFuel(id, tour, val){
+  const v = RACE.voitures.find(x=>x.id===id);
+  const entry = v.historique.find(h=>h.tour===tour);
+  const fuel = parseFloat(val);
+  if(entry && !isNaN(fuel)){
+    entry.fuel = fuel;
+    if(tour === v.tourActuel){ v.fuel = fuel; }
+    saveState();
+    refreshCarCard(id);
+  }
+}
+
+function refreshCarCard(id){
+  const v = RACE.voitures.find(x=>x.id===id);
+  const oldCard = document.getElementById('car-' + id);
+  const newCard = buildCarCard(v);
+  oldCard.replaceWith(newCard);
+}
+
+function estimerHeureArret(v){
+  if(RACE.consoMoyenne<=0) return { heure: '-', classe: '', info: '' };
+  const toursRestants = v.fuel / RACE.consoMoyenne;
+  const secondesRestantes = Math.max(0, toursRestants) * RACE.tempsTourMoyen;
+  const dateArret = new Date(Date.now() + secondesRestantes*1000);
+  const heureStr = toursRestants <= 0 ? 'Maintenant' : dateArret.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+
+  if(RACE.mode === "WINDOW_LIMIT" && RACE.fenetres && RACE.fenetres.length > 0){
+    let dansFenetre = false;
+    for(let f of RACE.fenetres) {
+       if(estDansPlageHoraire(dateArret, f.debut, f.fin)) {
+           dansFenetre = true;
+           break;
+       }
+    }
+    return { 
+        heure: heureStr, 
+        classe: dansFenetre ? 'in-window' : 'out-window', 
+        info: dansFenetre ? 'Dans une fenêtre' : 'Hors fenêtre !' 
+    };
+  }
+  return { heure: heureStr, classe: '', info: '' };
+}
+
+function estDansPlageHoraire(date, debutStr, finStr){
+  const dp = debutStr.split(':').map(Number);
+  const fp = finStr.split(':').map(Number);
+  const debut = new Date(date); debut.setHours(dp[0], dp[1], 0, 0);
+  const fin = new Date(date); fin.setHours(fp[0], fp[1], 0, 0);
+  if(fin < debut) fin.setDate(fin.getDate()+1);
+  return date >= debut && date <= fin;
+}
+
+function parseTempsInput(str){
+  str = str.trim().replace(',', '.');
+  if(str.includes(':')){
+    const parts = str.split(':');
+    return parseFloat(parts[0])*60 + parseFloat(parts[1]);
+  }
+  return parseFloat(str);
+}
+
+function saveState(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(RACE)); }
+  catch(e){ console.warn('Sauvegarde impossible :', e); }
+}
+
+function loadState(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(!raw) return false;
+  try{ RACE = JSON.parse(raw); return true; }
+  catch(e){ return false; }
+}
+
+window.addEventListener('load', ()=>{
+  initSetupPage();
+  if(loadState()){
+    document.getElementById('setup-page').classList.add('hidden');
+    document.getElementById('race-page').classList.remove('hidden');
+    renderRacePage();
+  }
+});
+
+setInterval(()=>{ if(RACE) renderRacePage(); }, 30000);
+</script>
+</body>
+</html>
