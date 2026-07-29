@@ -840,16 +840,19 @@ function nouveauTour(id){
   let consoStandard = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
   const tempsRefSec = RACE.tempsTourMoyen || 150.0;
 
-
-  // Si le tour est plus lent que la ref, on réduit le débit par seconde (ex: régime moteur plus bas)
   let debitParSeconde = consoStandard / tempsRefSec;
-  if (tempsTour > tempsRefSec) {
+
+  // Seuil dynamique : s'ajuste autour de 3 minutes (180s) ou 30% de plus que la référence (le plus haut des deux)
+  // Ainsi, un tour en 2:50 passe toujours crème, et seuls les vrais gros ralentissements déclenchent l'économie.
+  const seuilRalentiSec = Math.max(180.0, tempsRefSec * 1.3); 
+  
+  if (tempsTour > seuilRalentiSec) {
     const facteurRalenti = tempsRefSec / tempsTour; 
-    debitParSeconde *= facteurRalenti * 0.5; // Plus on traîne, plus le débit chute
+    debitParSeconde *= facteurRalenti * 0.6; 
   }
 
-  // La conso réelle est le fruit de ce débit réduit appliqué sur TOUT le temps du tour
   const consoTourReelle = debitParSeconde * tempsTour;
+
   v.tourActuel += 1;
   v.position = position;
   v.fuel = Math.max(0, v.fuel - consoTourReelle);
