@@ -764,7 +764,8 @@ function buildCarCard(v){
   let consoActive = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
   const fuelLow = v.fuel <= consoActive * 2;
   const arret = estimerHeureArret(v, consoActive);
-
+  const conseilFenetre = calculerMeilleureFenetreArret(v, consoActive);
+  
   let lastLapTime = '-';
   if (v.historique && v.historique.length > 0) {
     const dernierH = v.historique[v.historique.length - 1];
@@ -788,7 +789,7 @@ function buildCarCard(v){
       '<div class="stat">' +
         '<div class="label">Arrêt prévu</div>' +
         '<div class="value ' + arret.classe + '">' + arret.heure + '</div>' +
-        '<div class="sub">' + arret.info + '</div>' +
+        '<div class="sub" style="color: var(--warn); font-weight: bold;">' + conseilFenetre.texte + '</div>' +
       '</div>' +
       '<div class="stat">' +
         '<div class="label">Meilleur tour</div>' +
@@ -863,6 +864,56 @@ function nouveauTour(id){
   v.historique.push({ tour: v.tourActuel, tempsTour: tempsTour, position: position, fuel: v.fuel });
 
   raceRef.set(RACE); 
+}
+
+  function calculerMeilleureFenetreArret(v, consoActive) {
+  if (!RACE || RACE.mode !== "WINDOW_LIMIT" || !RACE.fenetres || RACE.fenetres.length === 0) {
+    return { texte: "Pas de fenêtres", type: "neutral" };
+  }
+  if (consoActive <= 0) return { texte: "Conso invalide", type: "neutral" };
+
+  const toursRestants = v.fuel / consoActive;
+  const secondesRestantes = toursRestants * RACE.tempsTourMoyen;
+  const datePanneSec = Date.now() + secondesRestantes * 1000;
+  const datePanne = new Date(datePanneSec);
+
+  let fenetresFutures = [];
+  for (let f of RACE.fenetres) {
+    let debutDate = parseTimeStr(f.debut);
+    let finDate = parseTimeStr(f.fin);
+    if (finDate < debutDate) finDate.setDate(finDate.getDate() + 1);
+    
+    if (debutDate < new Date() && (new Date() - debutDate) > 12 * 3600 * 1000) {
+      debutDate.setDate(debutDate.getDate() + 1);
+      finDate.setDate(finDate.getDate() + 1);
+    }
+    fenetresFutures.push({ debutStr: f.debut, finStr: f.fin, debutDate, finDate });
+  }
+
+  fenetresFutures.sort((a, b) => a.debutDate - b.debutDate);
+  let fenetreOptimale = null;
+
+  for (let f of fenetresFutures) {
+    if (datePanne < f.debutDate) break;
+    fenetreOptimale = f;
+    if (datePanne <= f.finDate) break;
+  }
+
+  if (!fenetreOptimale && fenetresFutures.length > 0) {
+    fenetreOptimale = fenetresFutures[0];
+  }
+
+  if (fenetreOptimale) {
+    const now = new Date();
+    if (now >= fenetreOptimale.debutDate && now <= fenetreOptimale.finDate) {
+      return { texte: `Arrêt conseillé (Ferme ${fenetreOptimale.finStr})`, type: "in-window" };
+    } else if (now < fenetreOptimale.debutDate) {
+      return { texte: `Viser ${fenetreOptimale.debutStr} - ${fenetreOptimale.finStr}`, type: "warn" };
+    } else {
+      return { texte: `⚠️ Viser ${fenetreOptimale.debutStr} - ${fenetreOptimale.finStr}`, type: "out-window" };
+    }
+  }
+  return { texte: "Aucune fenêtre", type: "neutral" };
 }
 
 function modifierFuelManuel(id){
