@@ -390,7 +390,6 @@
     <h1 id="race-title">Course <span>en cours</span></h1>
     <div class="meta" id="race-meta"></div>
     <div style="display: flex; gap: 10px; align-items: center;">
-      <!-- Bouton FCY supprimé ici -->
       <button class="btn-fuel" style="padding:8px 14px; width: auto; background: var(--panel2);" onclick="ouvrirEditCourse()">⚙️ Éditer config</button>
       <button class="btn-fuel" style="padding:8px 14px; width: auto; color: var(--danger); border-color: var(--danger) !important;" onclick="retourConfig()">⏹️ Arrêter</button>
     </div>
@@ -401,16 +400,10 @@
 
 <script>
 // ==========================================
-// CONFIGURATION FIREBASE
+// CONFIGURATION FIREBASE EXACTE
 // ==========================================
 const firebaseConfig = {
-  apiKey: "TON_API_KEY",
-  authDomain: "ton-projet.firebaseapp.com",
-  databaseURL: "https://ton-projet-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "ton-projet",
-  storageBucket: "ton-projet.appspot.com",
-  messagingSenderId: "123456789",
-  appId: "1:123456789:web:abcdef"
+  databaseURL: "https://dashfuncup-4-race-default-rtdb.europe-west1.firebasedatabase.app/"
 };
 
 firebase.initializeApp(firebaseConfig);
@@ -478,6 +471,7 @@ window.addEventListener('load', ()=>{
   raceRef.on('value', (snapshot) => {
     if(snapshot.exists()) {
       RACE = snapshot.val();
+      if (!RACE.voitures) RACE.voitures = [];
       RACE.voitures.forEach(v => {
         if(!v.historique) v.historique = [];
         if(v.consoPerso === undefined) v.consoPerso = "";
@@ -826,7 +820,6 @@ function updateConsoPerso(id, val) {
   }
 }
 
-// Logique de saisie manuelle avec débit temporel intelligent (pour les tours lents)
 function nouveauTour(id){
   const v = RACE.voitures.find(x=>x.id===id);
   const tempsStr = prompt('Temps au tour n°' + (v.tourActuel+1) + ' pour la voiture #' + v.numero + ' (format mm:ss.mmm ou secondes) :', formatSecondsToMinSec(RACE.tempsTourMoyen));
@@ -840,33 +833,27 @@ function nouveauTour(id){
 
   let consoStandard = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
   const tempsRefSec = RACE.tempsTourMoyen || 150.0;
-
   let debitParSeconde = consoStandard / tempsRefSec;
 
-  // Seuil dynamique : s'ajuste autour de 3 minutes (180s) ou 30% de plus que la référence (le plus haut des deux)
-  // Ainsi, un tour en 2:50 passe toujours crème, et seuls les vrais gros ralentissements déclenchent l'économie.
   const seuilRalentiSec = Math.max(180.0, tempsRefSec * 1.3); 
-  
   if (tempsTour > seuilRalentiSec) {
     const facteurRalenti = tempsRefSec / tempsTour; 
     debitParSeconde *= facteurRalenti * 0.6; 
   }
 
   const consoTourReelle = debitParSeconde * tempsTour;
-
   v.tourActuel += 1;
   v.position = position;
   v.fuel = Math.max(0, v.fuel - consoTourReelle);
   
   if(!v.meilleurTour || tempsTour < v.meilleurTour) v.meilleurTour = tempsTour;
-  
   if(!v.historique) v.historique = [];
   v.historique.push({ tour: v.tourActuel, tempsTour: tempsTour, position: position, fuel: v.fuel });
 
   raceRef.set(RACE); 
 }
 
-  function calculerMeilleureFenetreArret(v, consoActive) {
+function calculerMeilleureFenetreArret(v, consoActive) {
   if (!RACE || RACE.mode !== "WINDOW_LIMIT" || !RACE.fenetres || RACE.fenetres.length === 0) {
     return { texte: "Pas de fenêtres", type: "neutral" };
   }
