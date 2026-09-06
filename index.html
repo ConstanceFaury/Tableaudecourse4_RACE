@@ -479,8 +479,8 @@ window.addEventListener('load', ()=>{
   chargerSelectCircuits();
   document.getElementById('circuit-select').addEventListener('change', onCircuitChange);
   document.getElementById('mode-pluie').addEventListener('change', onCircuitChange);
-  document.getElementById('nb-voitures').addEventListener('input', CarNumberInputs);
-  CarNumberInputs();
+  document.getElementById('nb-voitures').addEventListener('input', renderCarNumberInputs);
+  renderCarNumberInputs();
 
   circuitsRef.on('value', (snapshot) => {
     if(snapshot.exists()) {
@@ -502,7 +502,7 @@ window.addEventListener('load', ()=>{
 
       document.getElementById('setup-page').classList.add('hidden');
       document.getElementById('race-page').classList.remove('hidden');
-      RacePage();
+      renderRacePage();
     } else {
       RACE = null;
       document.getElementById('race-page').classList.add('hidden');
@@ -773,7 +773,7 @@ function renderRacePage(){
   RACE.voitures.forEach((v, idx) => container.appendChild(buildCarCard(v, idx)));
 }
 
-function buildCarCard(v){
+function buildCarCard(v, idx){
  const card = document.createElement('div');
   card.className = 'car-card';
   card.id = 'car-' + idx;
@@ -845,11 +845,8 @@ function buildHistoryRows(v){
 
 function updateConsoPerso(idx, val) {
   if (!RACE || !RACE.voitures || !RACE.voitures[idx]) return;
-  
   const v = RACE.voitures[idx];
   v.consoPerso = val.trim();
-  
-  // Enregistrement ciblé sur Firebase pour éviter d'écraser tout l'arbre
   database.ref('course_actuelle/voitures/' + idx + '/consoPerso').set(v.consoPerso);
 }
 
