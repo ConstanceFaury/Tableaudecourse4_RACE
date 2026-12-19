@@ -824,19 +824,31 @@ function buildCarCard(v, idx){
         '<div class="value best">' + bestLapTime + '</div>' +
       '</div>'
 
-    '</div>' +
+        '</div>' + // Fin de .car-stats
     '<div class="car-actions">' +
-      '<button class="btn-lap" onclick="nouveauTour(' + idx + ')">+ Tour</button>' +
-      '<button class="btn-fuel" onclick="modifierFuelManuel(' + idx + ')">Fuel</button>' +
-      '<div class="car-conso-edit" title="Conso spécifique à cette voiture (L/tour)">' +
-        'Conso: <input type="number" class="car-conso-input" step="0.01" placeholder="Auto" value="' + (v.consoPerso !== undefined ? v.consoPerso : '') + '" onchange="updateConsoPerso(' + idx + ', this.value)"> L' +
+      '<button class="btn-lap" onclick="ajouterTour(' + idx + ')">+ Tour</button>' +
+      '<button class="btn-fuel" onclick="faireLePlein(' + idx + ')">⛽ Fuel (42 L)</button>' +
+      '<div class="car-conso-edit">' +
+        '<span>Conso:</span>' +
+        '<input type="number" step="0.01" class="car-conso-input" placeholder="Auto" value="' + (v.consoPerso || '') + '" onchange="updateConsoPerso(' + idx + ', this.value)">' +
+        '<span>L</span>' +
       '</div>' +
     '</div>' +
     '<div class="table-wrap">' +
-      '<table><thead><tr><th>Tour</th><th>Temps</th><th>Position</th><th>Fuel (L)</th></tr></thead>' +
-      '<tbody>' + buildHistoryRows(v) + '</tbody></table>' +
-      (v.historique.length===0 ? '<div class="empty-history">Aucun tour enregistré pour le moment.</div>' : '') +
+      (v.historique && v.historique.length > 0
+        ? '<table><thead><tr><th>Tour</th><th>Temps</th><th>Position</th><th>Fuel (L)</th></tr></thead><tbody>' +
+            v.historique.slice().reverse().map(function(h) {
+              return '<tr>' +
+                '<td>' + h.tour + (h.note ? ' <b style="color:var(--warn)">(' + h.note + ')</b>' : '') + '</td>' +
+                '<td>' + (h.tempsTour ? formatSecondsToMinSec(h.tempsTour) : '-') + '</td>' +
+                '<td>' + h.position + '</td>' +
+                '<td>' + (typeof h.fuel === 'number' ? h.fuel.toFixed(1) : h.fuel) + '</td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody></table>'
+        : '<div class="empty-history">Aucun tour enregistré pour le moment.</div>') +
     '</div>';
+
   return card;
 }
 
@@ -1000,6 +1012,29 @@ function parseTempsInput(str){
 }
 
 setInterval(()=>{ if(RACE) renderRacePage(); }, 30000);
+
+function faireLePlein(idx) {
+  if (!RACE || !RACE.voitures || !RACE.voitures[idx]) return;
+  const v = RACE.voitures[idx];
+  const capacite = RACE.reservoir || RESERVOIR_FIXE;
+
+  // 1. Remise à plein (42 L) dans Firebase
+  database.ref('course_actuelle/voitures/' + idx).update({
+    fuel: capacite
+  });
+
+  // 2. Ajout d'une ligne "PLEIN" dans l'historique
+  const historique = Array.isArray(v.historique) ? v.historique.slice() : [];
+  historique.push({
+    tour: v.tourActuel,
+    tempsTour: null,
+    position: v.position,
+    fuel: capacite,
+    note: "PLEIN"
+  });
+  database.ref('course_actuelle/voitures/' + idx + '/historique').set(historique);
+}
+
 </script>
 </body>
 </html>
