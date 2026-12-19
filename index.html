@@ -427,9 +427,14 @@
       <button class="btn-fuel" style="padding:8px 14px; width: auto; color: var(--danger); border-color: var(--danger) !important;" onclick="retourConfig()">⏹️ Arrêter</button>
     </div>
   </div>
+  <div id="rc-message-banner" class="window-banner hidden" style="border-left-color: var(--accent); background: #1a0d0e;">
+    <span style="color: var(--accent); font-weight: 900;">📢 RC_MESSAGE :</span>
+    <span id="rc-message-text" style="color: #fff; font-weight: bold;"></span>
+  </div>
   <div class="window-banner" id="window-banner"></div>
   <div id="cars-container"></div>
 </div>
+
 
 <script>
 // ==========================================
@@ -829,6 +834,17 @@ function renderRacePage(){
     banner.innerHTML = "Fin de course prévue : <b style='color: var(--text);'>" + new Date(RACE.endTimeMs).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) + '</b>';
     banner.classList.remove('hidden');
   } else banner.classList.add('hidden');
+
+    const rcBanner = document.getElementById('rc-message-banner');
+  const rcText = document.getElementById('rc-message-text');
+  if (rcBanner && rcText) {
+    if (RACE.rcMessage && RACE.rcMessage.trim() !== '') {
+      rcText.textContent = RACE.rcMessage;
+      rcBanner.classList.remove('hidden');
+    } else {
+      rcBanner.classList.add('hidden');
+    }
+  }
 
  const container = document.getElementById('cars-container');
   container.innerHTML = '';
