@@ -401,6 +401,16 @@
       <button type="button" class="btn-fuel" onclick="ajouterFenetreEdit()" style="margin-top: 10px; width: auto;">+ Ajouter une fenêtre</button>
     </div>
 
+        <div class="field" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 15px;">
+      <label>Gérer les voitures en course</label>
+      <div id="edit-cars-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;"></div>
+      <div style="display:flex; gap:8px;">
+        <input type="number" id="new-car-number" placeholder="N° nouvelle voiture" style="flex:1;">
+        <button type="button" class="btn-lap" style="padding: 8px 14px; width:auto;" onclick="ajouterVoitureEnCourse()">+ Ajouter</button>
+      </div>
+    </div>
+
+
     <div style="display:flex; gap:10px; margin-top: 30px;">
       <button class="btn-main" style="margin-top:0;" onclick="sauvegarderEditCourse()">Enregistrer</button>
       <button class="btn-fuel" style="width:100%; padding:14px;" onclick="fermerEditCourse()">Annuler</button>
@@ -693,7 +703,59 @@ function ouvrirEditCourse() {
   } else {
     winFields.classList.add('hidden');
   }
+  renderEditCarsList();
   document.getElementById('edit-race-modal').classList.remove('hidden');
+}
+
+function renderEditCarsList() {
+  const list = document.getElementById('edit-cars-list');
+  if (!list || !RACE || !RACE.voitures) return;
+  list.innerHTML = '';
+  RACE.voitures.forEach((v, idx) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:var(--panel2); padding:8px 12px; border-radius:6px; border:1px solid var(--border);';
+    row.innerHTML =
+      '<span style="font-weight:bold;">#' + v.numero + ' <span style="color:var(--muted); font-weight:normal; font-size:12px;">(Tour ' + (v.tourActuel || 0) + ' • ' + Number(v.fuel || 0).toFixed(1) + ' L)</span></span>' +
+      '<button type="button" class="btn-remove" style="padding:4px 10px; font-size:12px;" onclick="supprimerVoitureEnCourse(' + idx + ')">Supprimer</button>';
+    list.appendChild(row);
+  });
+}
+
+function ajouterVoitureEnCourse() {
+  if (!RACE) return;
+  const input = document.getElementById('new-car-number');
+  const num = parseInt(input.value);
+  if (!num || isNaN(num)) return alert("Indique un numéro de voiture valide.");
+
+  if (!RACE.voitures) RACE.voitures = [];
+  if (RACE.voitures.some(v => Number(v.numero) === num)) {
+    return alert("La voiture #" + num + " est déjà suivie.");
+  }
+
+  RACE.voitures.push({
+    id: Date.now(),
+    numero: num,
+    position: 0,
+    tourActuel: 0,
+    fuel: RACE.reservoir || RESERVOIR_FIXE,
+    meilleurTour: null,
+    consoPerso: "",
+    historique: []
+  });
+
+  raceRef.child('voitures').set(RACE.voitures);
+  input.value = '';
+  renderEditCarsList();
+}
+
+function supprimerVoitureEnCourse(idx) {
+  if (!RACE || !RACE.voitures || !RACE.voitures[idx]) return;
+  const num = RACE.voitures[idx].numero;
+  if (!confirm("Supprimer la voiture #" + num + " et son historique ?")) return;
+
+  RACE.voitures.splice(idx, 1);
+  raceRef.child('voitures').set(RACE.voitures);
+  renderEditCarsList();
 }
 
 function fermerEditCourse() { document.getElementById('edit-race-modal').classList.add('hidden'); }
