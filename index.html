@@ -791,13 +791,16 @@ function buildCarCard(v, idx){
     ? '<span class="badge-status badge-pit">🛑 STAND</span>' 
     : '<span class="badge-status badge-track">🟢 EN PISTE</span>';
 
-  let lastLapTime = '-';
-  if (v.historique && v.historique.length > 0) {
+  let lastLapTime = v.lastLap || '-';
+  if (lastLapTime === '-' && v.historique && v.historique.length > 0) {
     const dernierH = v.historique[v.historique.length - 1];
     if (dernierH && dernierH.tempsTour) {
       lastLapTime = formatSecondsToMinSec(dernierH.tempsTour);
     }
   }
+
+  let bestLapTime = v.bestLap || (v.meilleurTour ? formatSecondsToMinSec(v.meilleurTour) : '-');
+
 
   card.innerHTML =
     '<div class="car-header">' +
@@ -816,10 +819,11 @@ function buildCarCard(v, idx){
         '<div class="value ' + arret.classe + '">' + arret.heure + '</div>' +
         '<div class="sub" style="color: var(--warn); font-weight: bold;">' + conseilFenetre.texte + '</div>' +
       '</div>' +
-      '<div class="stat">' +
+          '<div class="stat">' +
         '<div class="label">Meilleur tour</div>' +
-        '<div class="value best">' + (v.meilleurTour ? formatSecondsToMinSec(v.meilleurTour) : '-') + '</div>' +
-      '</div>' +
+        '<div class="value best">' + bestLapTime + '</div>' +
+      '</div>'
+
     '</div>' +
     '<div class="car-actions">' +
       '<button class="btn-lap" onclick="nouveauTour(' + idx + ')">+ Tour</button>' +
