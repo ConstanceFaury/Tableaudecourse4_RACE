@@ -812,22 +812,21 @@ function buildCarCard(v, idx){
     '<div class="car-stats">' +
       '<div class="stat">' +
         '<div class="label">Essence restante</div>' +
-        '<div class="value ' + (fuelLow ? 'fuel-low' : '') + '">' + v.fuel.toFixed(1) + ' L</div>' +
+        '<div class="value ' + (fuelLow ? 'fuel-low' : '') + '">' + Number(v.fuel || 0).toFixed(1) + ' L</div>' +
       '</div>' +
       '<div class="stat">' +
         '<div class="label">Arrêt prévu</div>' +
         '<div class="value ' + arret.classe + '">' + arret.heure + '</div>' +
         '<div class="sub" style="color: var(--warn); font-weight: bold;">' + conseilFenetre.texte + '</div>' +
       '</div>' +
-          '<div class="stat">' +
+      '<div class="stat">' +
         '<div class="label">Meilleur tour</div>' +
         '<div class="value best">' + bestLapTime + '</div>' +
-      '</div>'
-
-        '</div>' + // Fin de .car-stats
+      '</div>' +
+    '</div>' +
     '<div class="car-actions">' +
       '<button class="btn-lap" onclick="ajouterTour(' + idx + ')">+ Tour</button>' +
-      '<button class="btn-fuel" onclick="faireLePlein(' + idx + ')">⛽ Fuel (42 L)</button>' +
+      '<button class="btn-fuel" onclick="faireLePlein(' + idx + ')">⛽ Fuel (' + (RACE.reservoir || RESERVOIR_FIXE) + ' L)</button>' +
       '<div class="car-conso-edit">' +
         '<span>Conso:</span>' +
         '<input type="number" step="0.01" class="car-conso-input" placeholder="Auto" value="' + (v.consoPerso || '') + '" onchange="updateConsoPerso(' + idx + ', this.value)">' +
@@ -852,178 +851,15 @@ function buildCarCard(v, idx){
   return card;
 }
 
-function buildHistoryRows(v){
-  return [...v.historique].reverse().map(h=>
-    '<tr><td>' + h.tour + '</td><td>' + formatSecondsToMinSec(h.tempsTour) + '</td><td>' + h.position + '</td>' +
-    '<td><input class="fuel-editable" type="number" step="0.1" value="' + h.fuel.toFixed(1) + '" onchange="updateHistoryFuel(' + v.id + ', ' + h.tour + ', this.value)"></td></tr>'
-  ).join('');
-}
-
-function updateConsoPerso(idx, val) {
-  if (!RACE || !RACE.voitures || !RACE.voitures[idx]) return;
-  const v = RACE.voitures[idx];
-  v.consoPerso = val.trim();
-  database.ref('course_actuelle/voitures/' + idx + '/consoPerso').set(v.consoPerso);
-}
-
-function nouveauTour(id){
-  const v = RACE.voitures.find(x=>x.id===id);
-  const tempsStr = prompt('Temps au tour n°' + (v.tourActuel+1) + ' pour la voiture #' + v.numero + ' (format mm:ss.mmm ou secondes) :', formatSecondsToMinSec(RACE.tempsTourMoyen));
-  if(tempsStr===null) return;
-  const tempsTour = parseTempsInput(tempsStr);
-  if(!tempsTour || tempsTour<=0){ alert('Temps invalide.'); return; }
-
-  const posStr = prompt('Position actuelle de la voiture #' + v.numero + ' :', v.position);
-  if(posStr===null) return;
-  const position = parseInt(posStr) || v.position;
-
-  let consoStandard = (v.consoPerso !== "" && !isNaN(parseFloat(v.consoPerso))) ? parseFloat(v.consoPerso) : RACE.consoMoyenne;
-  const tempsRefSec = RACE.tempsTourMoyen || 150.0;
-  let debitParSeconde = consoStandard / tempsRefSec;
-
-  const seuilRalentiSec = Math.max(180.0, tempsRefSec * 1.3); 
-  if (tempsTour > seuilRalentiSec) {
-    const facteurRalenti = tempsRefSec / tempsTour; 
-    debitParSeconde *= facteurRalenti * 0.6; 
-  }
-
-  const consoTourReelle = debitParSeconde * tempsTour;
-  v.tourActuel += 1;
-  v.position = position;
-  v.fuel = Math.max(0, v.fuel - consoTourReelle);
-  
-  if(!v.meilleurTour || tempsTour < v.meilleurTour) v.meilleurTour = tempsTour;
-  if(!v.historique) v.historique = [];
-  v.historique.push({ tour: v.tourActuel, tempsTour: tempsTour, position: position, fuel: v.fuel });
-
-  raceRef.set(RACE); 
-}
-
-function calculerMeilleureFenetreArret(v, consoActive) {
-  if (!RACE || RACE.mode !== "WINDOW_LIMIT" || !RACE.fenetres || RACE.fenetres.length === 0) {
-    return { texte: "Pas de fenêtres", type: "neutral" };
-  }
-  if (consoActive <= 0) return { texte: "Conso invalide", type: "neutral" };
-
-  const toursRestants = v.fuel / consoActive;
-  const secondesRestantes = toursRestants * RACE.tempsTourMoyen;
-  const datePanneSec = Date.now() + secondesRestantes * 1000;
-  const datePanne = new Date(datePanneSec);
-
-  let fenetresFutures = [];
-  for (let f of RACE.fenetres) {
-    let debutDate = parseTimeStr(f.debut);
-    let finDate = parseTimeStr(f.fin);
-    if (finDate < debutDate) finDate.setDate(finDate.getDate() + 1);
-    
-    if (debutDate < new Date() && (new Date() - debutDate) > 12 * 3600 * 1000) {
-      debutDate.setDate(debutDate.getDate() + 1);
-      finDate.setDate(finDate.getDate() + 1);
-    }
-    fenetresFutures.push({ debutStr: f.debut, finStr: f.fin, debutDate, finDate });
-  }
-
-  fenetresFutures.sort((a, b) => a.debutDate - b.debutDate);
-  let fenetreOptimale = null;
-
-  for (let f of fenetresFutures) {
-    if (datePanne < f.debutDate) break;
-    fenetreOptimale = f;
-    if (datePanne <= f.finDate) break;
-  }
-
-  if (!fenetreOptimale && fenetresFutures.length > 0) {
-    fenetreOptimale = fenetresFutures[0];
-  }
-
-  if (fenetreOptimale) {
-    const now = new Date();
-    if (now >= fenetreOptimale.debutDate && now <= fenetreOptimale.finDate) {
-      return { texte: `Arrêt conseillé (Ferme ${fenetreOptimale.finStr})`, type: "in-window" };
-    } else if (now < fenetreOptimale.debutDate) {
-      return { texte: `Viser ${fenetreOptimale.debutStr} - ${fenetreOptimale.finStr}`, type: "warn" };
-    } else {
-      return { texte: `⚠️ Viser ${fenetreOptimale.debutStr} - ${fenetreOptimale.finStr}`, type: "out-window" };
-    }
-  }
-  return { texte: "Aucune fenêtre", type: "neutral" };
-}
-
-function modifierFuelManuel(id){
-  const v = RACE.voitures.find(x=>x.id===id);
-  const val = prompt('Nouvelle valeur essence restante (L) pour la voiture #' + v.numero + ' :', v.fuel.toFixed(1));
-  if(val===null) return;
-  const fuel = parseFloat(val);
-  if(isNaN(fuel) || fuel<0){ alert('Valeur invalide.'); return; }
-  v.fuel = fuel;
-  raceRef.set(RACE);
-}
-
-function updatePosition(id, val){
-  const v = RACE.voitures.find(x=>x.id===id);
-  v.position = parseInt(val) || v.position;
-  raceRef.set(RACE);
-}
-
-function updateHistoryFuel(id, tour, val){
-  const v = RACE.voitures.find(x=>x.id===id);
-  if(!v.historique) return;
-  const entry = v.historique.find(h=>h.tour===tour);
-  const fuel = parseFloat(val);
-  if(entry && !isNaN(fuel)){
-    entry.fuel = fuel;
-    if(tour === v.tourActuel) v.fuel = fuel;
-    raceRef.set(RACE);
-  }
-}
-
-function estimerHeureArret(v, consoEffectif){
-  if(consoEffectif <= 0) return { heure: '-', classe: '', info: '' };
-  const toursRestants = v.fuel / consoEffectif;
-  const secondesRestantes = Math.max(0, toursRestants) * RACE.tempsTourMoyen;
-  const dateArret = new Date(Date.now() + secondesRestantes*1000);
-  const heureStr = toursRestants <= 0 ? 'Maintenant' : dateArret.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
-
-  if(RACE.mode === "WINDOW_LIMIT" && RACE.fenetres && RACE.fenetres.length > 0){
-    let dansFenetre = false;
-    for(let f of RACE.fenetres) {
-       if(estDansPlageHoraire(dateArret, f.debut, f.fin)) { dansFenetre = true; break; }
-    }
-    return { heure: heureStr, classe: dansFenetre ? 'in-window' : 'out-window', info: dansFenetre ? 'Dans une fenêtre' : 'Hors fenêtre !' };
-  }
-  return { heure: heureStr, classe: '', info: '' };
-}
-
-function estDansPlageHoraire(date, debutStr, finStr){
-  const dp = debutStr.split(':').map(Number), fp = finStr.split(':').map(Number);
-  const debut = new Date(date); debut.setHours(dp[0], dp[1], 0, 0);
-  const fin = new Date(date); fin.setHours(fp[0], fp[1], 0, 0);
-  if(fin < debut) fin.setDate(fin.getDate()+1);
-  return date >= debut && date <= fin;
-}
-
-function parseTempsInput(str){
-  str = str.trim().replace(',', '.');
-  if(str.includes(':')){
-    const parts = str.split(':');
-    return parseFloat(parts[0])*60 + parseFloat(parts[1]);
-  }
-  return parseFloat(str);
-}
-
-setInterval(()=>{ if(RACE) renderRacePage(); }, 30000);
-
 function faireLePlein(idx) {
   if (!RACE || !RACE.voitures || !RACE.voitures[idx]) return;
   const v = RACE.voitures[idx];
   const capacite = RACE.reservoir || RESERVOIR_FIXE;
 
-  // 1. Remise à plein (42 L) dans Firebase
   database.ref('course_actuelle/voitures/' + idx).update({
     fuel: capacite
   });
 
-  // 2. Ajout d'une ligne "PLEIN" dans l'historique
   const historique = Array.isArray(v.historique) ? v.historique.slice() : [];
   historique.push({
     tour: v.tourActuel,
@@ -1035,6 +871,74 @@ function faireLePlein(idx) {
   database.ref('course_actuelle/voitures/' + idx + '/historique').set(historique);
 }
 
+function updatePosition(idx, val) {
+  const pos = parseInt(val) || 1;
+  database.ref('course_actuelle/voitures/' + idx + '/position').set(pos);
+}
+
+function updateConsoPerso(idx, val) {
+  database.ref('course_actuelle/voitures/' + idx + '/consoPerso').set(val);
+}
+
+function ajouterTour(idx) {
+  if (!RACE || !RACE.voitures || !RACE.voitures[idx]) return;
+  const v = RACE.voitures[idx];
+  const consoActive = (v.consoPerso !== "" && v.consoPerso !== undefined && !isNaN(parseFloat(v.consoPerso)))
+    ? parseFloat(v.consoPerso)
+    : RACE.consoMoyenne;
+  const newLap = (v.tourActuel || 0) + 1;
+  const newFuel = Math.max(0, (v.fuel || 0) - consoActive);
+  const historique = Array.isArray(v.historique) ? v.historique.slice() : [];
+  historique.push({
+    tour: newLap,
+    tempsTour: null,
+    position: v.position,
+    fuel: newFuel
+  });
+  database.ref('course_actuelle/voitures/' + idx).update({
+    tourActuel: newLap,
+    fuel: Math.round(newFuel * 100) / 100,
+    historique: historique
+  });
+}
+
+function estimerHeureArret(v, consoActive) {
+  if (!consoActive || consoActive <= 0 || !RACE.tempsTourMoyen) {
+    return { heure: '-', classe: '' };
+  }
+  const toursRestants = Math.max(0, (v.fuel || 0) / consoActive);
+  const secRestantes = toursRestants * RACE.tempsTourMoyen;
+  const dateArret = new Date(Date.now() + secRestantes * 1000);
+  const heureStr = dateArret.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  let classe = '';
+  if (toursRestants <= 2) classe = 'out-window';
+  else if (toursRestants <= 5) classe = 'in-window';
+  return { heure: heureStr, classe: classe, date: dateArret };
+}
+
+function calculerMeilleureFenetreArret(v, consoActive) {
+  if (RACE.mode !== "WINDOW_LIMIT" || !RACE.fenetres || RACE.fenetres.length === 0) {
+    return { texte: 'Pas de fenêtres' };
+  }
+  const arret = estimerHeureArret(v, consoActive);
+  if (!arret.date) return { texte: '-' };
+  const now = new Date();
+  for (let f of RACE.fenetres) {
+    let debut = parseTimeStr(f.debut), fin = parseTimeStr(f.fin);
+    if (fin < debut) fin.setDate(fin.getDate() + 1);
+    if (debut < now && (now - debut) > 12 * 3600 * 1000) {
+      debut.setDate(debut.getDate() + 1);
+      fin.setDate(fin.getDate() + 1);
+    }
+    if (arret.date >= debut && arret.date <= fin) {
+      return { texte: 'Dans la fenêtre (' + f.debut + '-' + f.fin + ')' };
+    }
+    if (now >= debut && now <= fin) {
+      return { texte: 'Arrêt conseillé (Ferme ' + f.fin + ')' };
+    }
+  }
+  return { texte: 'Hors fenêtre' };
+}
 </script>
 </body>
 </html>
